@@ -13,9 +13,9 @@ The same three reference-free rubrics back two call sites:
 Both paths share one rubric-application core (``_render_judge`` + ``JUDGE_METRICS``),
 so a change to a judge prompt or scale takes effect in both at once.
 
-The judge calls an endpoint an admin creates in the MLflow AI Gateway **UI**
-(``judge_gateway_uri`` + ``judge_llm_endpoint``). When the endpoint name is
-unset the online feature is disabled — the agent runs unchanged, just unscored.
+The judge calls a Databricks Foundation Model API serving endpoint
+(``judge_llm_endpoint``, e.g. ``databricks-qwen35-122b-a10b``). When the endpoint
+name is unset the online feature is disabled — the agent runs unchanged, unscored.
 
 Three reference-free metrics (no ground-truth labels, not blocked by dirty
 gold data):
@@ -46,6 +46,7 @@ from api.agent.outputs import Verdict
 from api.agent.prompts import fetch_prompt, render_prompt
 from api.config import Settings
 from api.models.chat import ChatTurn
+from api.services.databricks_auth import resolve_token, serving_base_url
 
 logger = logging.getLogger(__name__)
 
@@ -91,10 +92,12 @@ JUDGE_PROMPTS = tuple(prompt for _, prompt, _ in JUDGE_METRICS)
 
 
 def _build_agent(settings: Settings) -> Agent[None, Verdict]:
-    base_url = f"{settings.judge.gateway_uri.rstrip('/')}/v1"
     model = OpenAIChatModel(
         settings.judge.llm_endpoint,
-        provider=OpenAIProvider(base_url=base_url, api_key=settings.gateway_api_key or "unused"),
+        provider=OpenAIProvider(
+            base_url=serving_base_url(settings.databricks_host),
+            api_key=resolve_token(settings.databricks_host, settings.databricks_token),
+        ),
     )
     model_settings: ModelSettings | None = (
         {"temperature": settings.judge.temperature}

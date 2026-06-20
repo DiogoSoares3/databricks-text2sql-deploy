@@ -17,7 +17,7 @@ client's paid workspace is a variables/targets change, not a rewrite.
 | 1 | Target environment | Free Edition **learning lab**; architect FOR paid via DABs targets |
 | 2 | Serving topology | Agent repackaged as an **MLflow `ChatAgent`** logged to Unity Catalog → **Model Serving endpoint**; thin UI App calls it |
 | 3 | Query layer | `gold` = **UC Delta tables** queried via serverless **SQL Warehouse** (Statement Execution API preferred over the connector — no driver in the serving container). `sql_guard` re-dialected to `databricks`; EXPLAIN cost-gate replaced by Warehouse statement timeout + enforced `LIMIT`; `api_reader` role → **UC service principal** with `SELECT` grants on `gold` only |
-| 4 | LLM backend | Native **Foundation Model APIs** (FMAPI), confirmed available: SQL-gen → `databricks-claude-opus-4-8` (pending smoke-test; some FMAPI endpoints are rate-limited to 0 on Free Edition, e.g. `databricks-gemini-3-5-flash`); intent/compose → a smaller model (`databricks-gemma-3-12b` or `databricks-meta-llama-3-3-70b-instruct`); judge → an independent strong model (`databricks-gpt-oss-120b` or `databricks-qwen35-122b-a10b`). Reliable fallback: existing **external endpoint** `openai-chat` (`gpt-5-mini`, own OpenAI key). `LLMClient` stays OpenAI-compatible — only `base_url`+token change |
+| 4 | LLM backend | Native **Foundation Model APIs** (FMAPI). **Final assignment** (Phase 3): SQL-gen → `databricks-llama-4-maverick`, intent/compose → `databricks-gemma-3-12b`, judge → `databricks-meta-llama-3-3-70b-instruct`. **Constraint discovered:** Claude/Gemini are rate-limited to 0 on Free Edition, AND **reasoning models** (`gpt-oss-*`, `qwen35-122b`) return structured `content` arrays that PydanticAI's OpenAI client rejects — so all three roles must be **non-reasoning instruct** models. `LLMClient` points at `{host}/serving-endpoints` (OpenAI-compatible); auth via SDK token. Fallback: external `openai-chat` (`gpt-5-mini`) |
 | 5 | Online eval | Native **Lakehouse Monitoring for GenAI** (Agent Evaluation): judges run on sampled inference-table traces, off the request path. Hand-rolled `schedule_evaluation` fire-and-forget is **deleted** |
 | 6 | Offline eval | **Kept**: `make_judge_scorers` + `mlflow.genai.evaluate()` over a versioned UC Evaluation Dataset, run as a **CI merge gate** (pass_rate threshold) |
 | 7 | A/B testing | **Both layers** — prompt-alias (`PROMPT_ALIAS`, offline pre-merge) + **endpoint traffic-split** canary across served-model versions (online) |
@@ -117,8 +117,24 @@ loader (stage CSVs → UC Volume `<catalog>.bronze.raw` → `read_files` Delta t
 files sampled). Verified against `text2sql_dev`: bronze loaded, `dbt build` PASS=37
 WARN=3 ERROR=0, gold = 5 populated views.
 
-**Resume at Phase 2** — port the agent's data layer (`api/services/database.py`) to the
-SQL Warehouse Statement Execution API (async-wrapped), re-dialect `sql_guard` to
-`databricks`, drop the EXPLAIN cost-gate for Warehouse timeout + `LIMIT`, port
-`schema_catalog` introspection to Unity Catalog, and grant the `api_reader` SP `SELECT`
-on `gold` only.
+**Phase 2 complete** (2026-06-20, commit `65cbb50`). Agent data layer ported to the SQL
+Warehouse Statement Execution API: new `services/databricks_sql.py` (async-wrapped client
+with manifest-typed casting, `QueryExecutionError` vs retryable `TransientDBError`);
+`Database` keeps the resilience harness minus `estimate_cost`; `sql_guard` re-dialected to
+`databricks`; EXPLAIN cost-gate removed from `execute_sql`; `schema_catalog` introspects
+`<catalog>.information_schema`; config swapped Postgres DSNs → `databricks_host/warehouse_id/catalog/token`.
+ruff+ty clean, 56 tests pass, live-verified against `text2sql_dev`. (The `api_reader` SP
+grant is deferred to Phase 4 with the serving identity.)
+
+**Phase 3 complete** (2026-06-20). `LLMClient` + judge agent re-pointed from the MLflow
+AI Gateway to Databricks serving endpoints (`{host}/serving-endpoints`); new
+`services/databricks_auth.py` (`serving_base_url` + SDK token resolution); dropped
+`mlflow_gateway_uri`/`gateway_api_key`/`judge.gateway_uri` config. **Discovered reasoning
+models are incompatible** with PydanticAI's OpenAI parser → models reassigned to
+non-reasoning instruct (maverick/gemma/llama-3.3-70b). Verified **full pipeline live**
+against `text2sql_dev`: intent→SQL→execute→chart→answer all correct on a real question.
+
+**Resume at Phase 4 (CHECK-IN POINT)** — package the pydantic_graph agent as an MLflow
+`ChatAgent`, log+register to Unity Catalog, deploy a Model Serving endpoint, set up the
+serving service-principal identity (+ the deferred `api_reader` `SELECT`-on-gold grant).
+Brief the user before starting (Free-Edition serving quota is the first real risk).

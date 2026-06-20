@@ -17,8 +17,11 @@ class LLMSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="LLM_", env_file=".env", extra="ignore")
 
     enabled: bool = False
-    endpoint_sql: str = "sql-llm-openai"
-    endpoint_small: str = "small-llm-openai"
+    # Databricks Foundation Model API serving-endpoint names. Must be NON-reasoning
+    # instruct models: reasoning models (gpt-oss, qwen35) return structured `content`
+    # arrays that PydanticAI's OpenAI client rejects.
+    endpoint_sql: str = "databricks-llama-4-maverick"
+    endpoint_small: str = "databricks-gemma-3-12b"
     # Blank omits temperature entirely — reasoning models reject any non-default value.
     temperature: float | None = None
 
@@ -53,8 +56,8 @@ class JudgeSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="JUDGE_", env_file=".env", extra="ignore")
 
     # Empty endpoint disables judge scoring entirely (agent runs unchanged, unscored).
+    # When set, this is a Databricks serving-endpoint name (e.g. databricks-qwen35-122b-a10b).
     llm_endpoint: str = ""
-    gateway_uri: str = "http://mlflow:5000/gateway/mlflow"
     sample_rate: float = 1.0
     temperature: float | None = None
     pass_threshold: int = 3
@@ -79,16 +82,11 @@ class Settings(BaseSettings):
     databricks_token: str | None = None
 
     mlflow_tracking_uri: str = "http://mlflow:5000"
-    mlflow_gateway_uri: str = "http://mlflow:5000/gateway/mlflow"
     mlflow_s3_endpoint_url: str = "http://minio:9000"
     mlflow_experiment: str = "text-to-sql-agent"
     aws_access_key_id: str = "minio"
     aws_secret_access_key: str = "minio12345"
     aws_default_region: str = "us-east-1"
-
-    # Auth to the gateway, not the upstream provider — the provider key lives in
-    # the gateway's UI connection, so this is unset in the local setup.
-    gateway_api_key: str | None = None
 
     history_max_turns: int = 6
 

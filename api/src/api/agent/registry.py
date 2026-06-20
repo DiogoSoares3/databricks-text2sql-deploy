@@ -10,6 +10,7 @@ import mlflow.genai as genai
 
 from api.agent.prompts import fetch_prompt, iter_repo_prompts
 from api.config import Settings
+from api.services.databricks_auth import serving_base_url
 from api.services.evaluation import JUDGE_METRICS
 
 logger = logging.getLogger(__name__)
@@ -97,7 +98,7 @@ def register_judges(settings: Settings) -> RegisterReport:
         logger.warning("experiment %s not found — skipping judges", settings.mlflow_experiment)
         return RegisterReport(0, 0)
 
-    base_url = f"{settings.judge.gateway_uri.rstrip('/')}/v1"
+    base_url = serving_base_url(settings.databricks_host)
     model = f"openai:/{settings.judge.llm_endpoint}"
     inference_params = (
         {"temperature": settings.judge.temperature}

@@ -70,8 +70,13 @@ class JudgeSettings(BaseSettings):
 
 
 class Settings(BaseSettings):
-    database_url: str
-    api_reader_dsn: str
+    # Databricks SQL Warehouse the agent reads gold from. Token optional: the SDK
+    # resolves unified auth (CLI OAuth locally, the service-principal identity when
+    # the agent runs as a served model) when it is unset.
+    databricks_host: str = "https://REDACTED_DATABRICKS_HOST"
+    databricks_warehouse_id: str = "REDACTED_WAREHOUSE_ID"
+    databricks_catalog: str = "text2sql_dev"
+    databricks_token: str | None = None
 
     mlflow_tracking_uri: str = "http://mlflow:5000"
     mlflow_gateway_uri: str = "http://mlflow:5000/gateway/mlflow"
@@ -89,7 +94,6 @@ class Settings(BaseSettings):
 
     max_repair_attempts: int = 2
     schema_refresh_seconds: int = 600
-    sql_statement_timeout_ms: int = 10_000
     dbt_manifest_path: str = "/dbt-manifest/manifest.json"
     sql_default_limit: int = SQL_DEFAULT_LIMIT
 
@@ -98,11 +102,6 @@ class Settings(BaseSettings):
     use_mock_agent: bool = False
 
     input_guards_enabled: bool = True
-
-    # EXPLAIN gate: reject plans whose estimated cost (in planner units) exceeds
-    # the ceiling, blocking full-scan/cartesian DoS before any rows are read.
-    explain_gate_enabled: bool = True
-    max_query_cost: float = 50_000_000.0
 
     app_env: str = "development"
     app_version: str = "0.1.0"
@@ -116,4 +115,4 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()  # ty: ignore[missing-argument]  # required fields come from env at runtime
+    return Settings()

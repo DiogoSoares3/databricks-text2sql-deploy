@@ -33,8 +33,6 @@ EMPTY_CATALOG = SchemaCatalog()
 
 def make_settings(**overrides: Any) -> Settings:
     base = {
-        "database_url": "postgresql://x",
-        "api_reader_dsn": "postgresql://api_reader@db/gold",
         "llm": {"enabled": True},
         "max_repair_attempts": 2,
     }
@@ -81,9 +79,6 @@ class Snapshot:
 class FakeDatabase:
     def __init__(self, scenario: Scenario) -> None:
         self._scenario = scenario
-
-    async def estimate_cost(self, _sql: str) -> float:
-        return 0.0
 
     async def execute_query(self, _sql: str) -> list[dict]:
         if self._scenario.db_raises:

@@ -1,4 +1,4 @@
-"""Hybrid schema catalog: live Postgres introspection + dbt manifest descriptions.
+"""Hybrid schema catalog: live Unity Catalog introspection + dbt manifest descriptions.
 
 Built once at startup and refreshed on a TTL. Provides ``as_prompt_context()``
 which renders the gold tables as a compact markdown block for the SQL-gen node.
@@ -11,9 +11,8 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import asyncpg
-
 from api.agent.sql_guard import GOLD_SCHEMA
+from api.services.databricks_sql import DatabricksSqlClient
 
 logger = logging.getLogger(__name__)
 
@@ -56,15 +55,14 @@ class SchemaCatalog:
         return "\n\n".join(blocks)
 
 
-async def _introspect(pool: asyncpg.Pool) -> dict[str, list[ColumnInfo]]:
+async def _introspect(client: DatabricksSqlClient) -> dict[str, list[ColumnInfo]]:
     sql = f"""
         SELECT table_name, column_name, data_type
-        FROM information_schema.columns
+        FROM {client.catalog}.information_schema.columns
         WHERE table_schema = '{GOLD_SCHEMA}'
         ORDER BY table_name, ordinal_position
     """
-    async with pool.acquire() as conn:
-        rows = await conn.fetch(sql)
+    rows = await client.fetch(sql)
     out: dict[str, list[ColumnInfo]] = {}
     for row in rows:
         out.setdefault(row["table_name"], []).append(
@@ -98,8 +96,10 @@ def _load_dbt_descriptions(manifest_path: str) -> dict[str, dict]:
     return out
 
 
-async def build_schema_catalog(pool: asyncpg.Pool, manifest_path: str) -> SchemaCatalog:
-    introspected = await _introspect(pool)
+async def build_schema_catalog(
+    client: DatabricksSqlClient, manifest_path: str
+) -> SchemaCatalog:
+    introspected = await _introspect(client)
     dbt_meta = _load_dbt_descriptions(manifest_path)
 
     tables: list[TableInfo] = []

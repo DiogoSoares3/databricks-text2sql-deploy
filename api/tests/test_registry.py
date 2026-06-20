@@ -7,12 +7,7 @@ from api.config import Settings
 
 
 def _settings(**overrides: object) -> Settings:
-    return Settings(
-        _env_file=None,
-        database_url="postgresql://x",
-        api_reader_dsn="postgresql://api_reader@db/gold",
-        **overrides,
-    )
+    return Settings(_env_file=None, **overrides)
 
 
 def test_register_judges_soft_skips_when_disabled() -> None:

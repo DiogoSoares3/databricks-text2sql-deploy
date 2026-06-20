@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from contextlib import asynccontextmanager
 from pathlib import Path
 
 from api.agent.schema_catalog import (
@@ -65,23 +64,16 @@ def test_as_prompt_context_renders_tables_and_columns() -> None:
     assert "`ano` (integer) — ano letivo" in ctx
 
 
-class _FakeConn:
+class _FakeClient:
+    """Minimal DatabricksSqlClient stand-in: only ``catalog`` + ``fetch()`` are used."""
+
+    catalog = "text2sql_dev"
+
     def __init__(self, rows: list[dict]) -> None:
         self._rows = rows
 
     async def fetch(self, _sql: str) -> list[dict]:
         return self._rows
-
-
-class _FakePool:
-    """Minimal asyncpg.Pool stand-in: only ``acquire()`` is exercised."""
-
-    def __init__(self, rows: list[dict]) -> None:
-        self._rows = rows
-
-    @asynccontextmanager
-    async def acquire(self):
-        yield _FakeConn(self._rows)
 
 
 async def test_build_schema_catalog_merges_introspection_with_dbt(tmp_path: Path) -> None:
@@ -103,7 +95,7 @@ async def test_build_schema_catalog_merges_introspection_with_dbt(tmp_path: Path
     path = tmp_path / "manifest.json"
     path.write_text(json.dumps(manifest))
 
-    catalog = await build_schema_catalog(_FakePool(rows), str(path))
+    catalog = await build_schema_catalog(_FakeClient(rows), str(path))
 
     assert len(catalog.tables) == 1
     table = catalog.tables[0]

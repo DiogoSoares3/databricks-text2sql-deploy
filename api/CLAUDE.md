@@ -12,7 +12,7 @@ Guidelines for the API project: FastAPI service that translates natural language
 
 - Python managed with `uv`. Start locally: `uv run uvicorn api.main:app --reload --port 8000`.
 - FastAPI with Pydantic v2 for request/response validation.
-- Async PostgreSQL access via `asyncpg`, connecting as the read-only `api_reader` role.
+- Gold-layer access via the Databricks SQL **Statement Execution API** (`services/databricks_sql.py`, async-wrapped), against a serverless SQL Warehouse in the per-env Unity Catalog. Read-only is enforced by `sql_guard` + the serving identity's UC grants (`SELECT` on `gold`).
 - Configuration via `pydantic-settings` reading from environment variables.
 - pydantic_graph (`GraphBuilder`) for agent orchestration; PydanticAI for typed LLM structured outputs; `mlflow.pydantic_ai.autolog()` for tracing.
 - LLM calls go through the MLflow AI Gateway (OpenAI-compatible base URL).

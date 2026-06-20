@@ -4,14 +4,9 @@ from __future__ import annotations
 
 from api.config import Settings
 
-_REQUIRED = {
-    "database_url": "postgresql://x",
-    "api_reader_dsn": "postgresql://api_reader@db/gold",
-}
-
 
 def _settings(**overrides: object) -> Settings:
-    return Settings(_env_file=None, **{**_REQUIRED, **overrides})
+    return Settings(_env_file=None, **overrides)
 
 
 def test_blank_temperature_becomes_none() -> None:

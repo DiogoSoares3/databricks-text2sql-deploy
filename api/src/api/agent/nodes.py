@@ -179,17 +179,8 @@ class ExecuteSql(AgentNode):
         with _span(self):
             st = ctx.state
             sql = st.sql
-            if ctx.deps.settings.explain_gate_enabled:
-                try:
-                    cost = await ctx.deps.db.estimate_cost(sql)
-                except Exception as exc:
-                    logger.warning("cost estimate failed, skipping gate: %s", exc)
-                    cost = 0.0
-                if cost > ctx.deps.settings.max_query_cost:
-                    logger.warning("query rejected by cost gate: estimated cost %.0f", cost)
-                    st.sql_errors = [f"query too expensive (estimated cost {cost:.0f})"]
-                    st.rows = []
-                    return ComposeAnswer()
+            # The Postgres EXPLAIN cost-gate is replaced on Databricks by the SQL
+            # Warehouse statement timeout plus sql_guard's enforced LIMIT.
             try:
                 rows = await ctx.deps.db.execute_query(sql)
             except Exception as exc:

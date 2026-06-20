@@ -55,14 +55,11 @@ async def lifespan(app: FastAPI):
     runtime = await build_runtime(
         settings, schema_catalog_provider=lambda: app.state.schema_catalog
     )
-    app.state.db_pool = runtime.pool
+    app.state.db_client = runtime.client
     app.state.schema_catalog = runtime.schema_catalog
     app.state.agent = runtime.agent
 
-    try:
-        yield
-    finally:
-        await runtime.pool.close()
+    yield
 
 
 app = FastAPI(title="Text-to-SQL Agent", version="0.1.0", lifespan=lifespan)
@@ -100,13 +97,12 @@ app.include_router(chat.router, prefix="/chat", tags=["chat"])
 
 @app.get("/health")
 async def health(request: Request) -> JSONResponse:
-    pool = getattr(request.app.state, "db_pool", None)
-    if pool is None:
+    client = getattr(request.app.state, "db_client", None)
+    if client is None:
         return JSONResponse(status_code=503, content={"status": "starting"})
     try:
-        async with pool.acquire() as conn:
-            await conn.execute("SELECT 1")
+        await client.fetch("SELECT 1")
     except Exception:
-        logger.warning("health check failed: db unreachable")
+        logger.warning("health check failed: warehouse unreachable")
         return JSONResponse(status_code=503, content={"status": "degraded", "db": "unreachable"})
     return JSONResponse(content={"status": "ok"})

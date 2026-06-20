@@ -108,5 +108,17 @@ Notable Phase 0 decisions:
 - **Destructive-deploy policy:** `--auto-approve` is fine for `dev` (and dev in CI); on
   `hml`/`prod` a destructive plan (UC schema/volume drop) must be human-reviewed.
 
-**Resume at Phase 1** — port dbt to `dbt-databricks`, point it at the per-target catalog
-+ Warehouse `REDACTED_WAREHOUSE_ID`, build `bronze`→`silver`→`gold` in `text2sql_dev`.
+**Phase 1 complete** (2026-06-20, commit `ce79261`). ELT ported to `dbt-databricks` on
+Unity Catalog: profiles → databricks adapter (catalog from `DBT_CATALOG`); 5 silver
+models re-dialected to Spark SQL (backticks, `dd/MM/yyyy`, 3-arg `regexp_replace`,
+`::int`/`::decimal`/`::double`); `mapa` drops non-integer-`Id` rows (Databricks casts
+bad values to NULL vs Postgres erroring); `load_raw.py` rewritten as a Databricks SDK
+loader (stage CSVs → UC Volume `<catalog>.bronze.raw` → `read_files` Delta tables, large
+files sampled). Verified against `text2sql_dev`: bronze loaded, `dbt build` PASS=37
+WARN=3 ERROR=0, gold = 5 populated views.
+
+**Resume at Phase 2** — port the agent's data layer (`api/services/database.py`) to the
+SQL Warehouse Statement Execution API (async-wrapped), re-dialect `sql_guard` to
+`databricks`, drop the EXPLAIN cost-gate for Warehouse timeout + `LIMIT`, port
+`schema_catalog` introspection to Unity Catalog, and grant the `api_reader` SP `SELECT`
+on `gold` only.

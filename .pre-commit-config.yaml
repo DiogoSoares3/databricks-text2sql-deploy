@@ -1,0 +1,33 @@
+# Pre-commit hooks for the api/ subproject (ruff + ty, via uv).
+#
+# Hooks only fire on changes under api/ (`files: ^api/`); the rest of the
+# monorepo (elt/, frontend/) is untouched.
+#
+# Setup:  pre-commit install
+
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check (api)
+        entry: uv run --directory api ruff check --fix
+        language: system
+        types_or: [python, pyi]
+        files: ^api/
+        pass_filenames: false
+
+      - id: ruff-format
+        name: ruff format (api)
+        entry: uv run --directory api ruff format
+        language: system
+        types_or: [python, pyi]
+        files: ^api/
+        pass_filenames: false
+
+      - id: ty
+        name: ty check (api)
+        entry: uv run --directory api ty check
+        language: system
+        types_or: [python, pyi]
+        files: ^api/
+        pass_filenames: false

@@ -1,0 +1,119 @@
+from functools import lru_cache
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from api.agent.sql_guard import SQL_DEFAULT_LIMIT
+
+
+def _blank_to_none(v: object) -> object:
+    """Blank string → None, so an unset env var falls back to the model default."""
+    return None if isinstance(v, str) and v.strip() == "" else v
+
+
+class LLMSettings(BaseSettings):
+    """LLM generation + resilience config. Env vars keep their flat ``LLM_`` names."""
+
+    model_config = SettingsConfigDict(env_prefix="LLM_", env_file=".env", extra="ignore")
+
+    enabled: bool = False
+    endpoint_sql: str = "sql-llm-openai"
+    endpoint_small: str = "small-llm-openai"
+    # Blank omits temperature entirely — reasoning models reject any non-default value.
+    temperature: float | None = None
+
+    resilience_enabled: bool = True
+    timeout_seconds: float = 30.0
+    retry_max_attempts: int = 3
+    circuit_failure_threshold: int = 5
+    circuit_recovery_seconds: float = 30.0
+
+    @field_validator("temperature", mode="before")
+    @classmethod
+    def _blank_temperature(cls, v: object) -> object:
+        return _blank_to_none(v)
+
+
+class DBSettings(BaseSettings):
+    """Database resilience config (cache + connection-retry + breaker)."""
+
+    model_config = SettingsConfigDict(env_prefix="DB_", env_file=".env", extra="ignore")
+
+    resilience_enabled: bool = True
+    cache_ttl_seconds: float = 300.0
+    cache_max_size: int = 256
+    retry_max_attempts: int = 2
+    circuit_failure_threshold: int = 3
+    circuit_recovery_seconds: float = 60.0
+
+
+class JudgeSettings(BaseSettings):
+    """LLM-as-judge quality-scoring config. Env vars keep their flat ``JUDGE_`` names."""
+
+    model_config = SettingsConfigDict(env_prefix="JUDGE_", env_file=".env", extra="ignore")
+
+    # Empty endpoint disables judge scoring entirely (agent runs unchanged, unscored).
+    llm_endpoint: str = ""
+    gateway_uri: str = "http://mlflow:5000/gateway/mlflow"
+    sample_rate: float = 1.0
+    temperature: float | None = None
+    pass_threshold: int = 3
+
+    @field_validator("temperature", mode="before")
+    @classmethod
+    def _blank_temperature(cls, v: object) -> object:
+        return _blank_to_none(v)
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.llm_endpoint.strip())
+
+
+class Settings(BaseSettings):
+    database_url: str
+    api_reader_dsn: str
+
+    mlflow_tracking_uri: str = "http://mlflow:5000"
+    mlflow_gateway_uri: str = "http://mlflow:5000/gateway/mlflow"
+    mlflow_s3_endpoint_url: str = "http://minio:9000"
+    mlflow_experiment: str = "text-to-sql-agent"
+    aws_access_key_id: str = "minio"
+    aws_secret_access_key: str = "minio12345"
+    aws_default_region: str = "us-east-1"
+
+    # Auth to the gateway, not the upstream provider — the provider key lives in
+    # the gateway's UI connection, so this is unset in the local setup.
+    gateway_api_key: str | None = None
+
+    history_max_turns: int = 6
+
+    max_repair_attempts: int = 2
+    schema_refresh_seconds: int = 600
+    sql_statement_timeout_ms: int = 10_000
+    dbt_manifest_path: str = "/dbt-manifest/manifest.json"
+    sql_default_limit: int = SQL_DEFAULT_LIMIT
+
+    register_assets_on_startup: bool = False
+
+    use_mock_agent: bool = False
+
+    input_guards_enabled: bool = True
+
+    # EXPLAIN gate: reject plans whose estimated cost (in planner units) exceeds
+    # the ceiling, blocking full-scan/cartesian DoS before any rows are read.
+    explain_gate_enabled: bool = True
+    max_query_cost: float = 50_000_000.0
+
+    app_env: str = "development"
+    app_version: str = "0.1.0"
+
+    llm: LLMSettings = Field(default_factory=LLMSettings)
+    db: DBSettings = Field(default_factory=DBSettings)
+    judge: JudgeSettings = Field(default_factory=JudgeSettings)
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # ty: ignore[missing-argument]  # required fields come from env at runtime

@@ -1,0 +1,41 @@
+---
+title: text_to_sql_agent
+---
+stateDiagram-v2
+  direction TB
+  classify_intent
+  state decision <<choice>>
+  compose_answer
+  retrieve_schema
+  state decision_2 <<choice>>
+  generate_sql
+  validate_sql
+  state decision_3 <<choice>>
+  execute_sql
+  repair_sql
+  state decision_4 <<choice>>
+  decide_chart
+  state decision_5 <<choice>>
+  render_chart
+
+  [*] --> classify_intent
+  classify_intent --> decision
+  decision --> compose_answer
+  decision --> retrieve_schema
+  compose_answer --> [*]
+  retrieve_schema --> decision_2
+  decision_2 --> compose_answer
+  decision_2 --> generate_sql
+  generate_sql --> validate_sql
+  validate_sql --> decision_3
+  decision_3 --> compose_answer
+  decision_3 --> execute_sql
+  decision_3 --> repair_sql
+  repair_sql --> validate_sql
+  execute_sql --> decision_4
+  decision_4 --> compose_answer
+  decision_4 --> decide_chart
+  decide_chart --> decision_5
+  decision_5 --> compose_answer
+  decision_5 --> render_chart
+  render_chart --> compose_answer

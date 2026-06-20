@@ -1,0 +1,346 @@
+version: 2
+
+# Gold models are materialized as views and queried by the FastAPI agent.
+# Treat this schema as a public API — column names and types are contracts.
+# These descriptions feed the agent's schema catalog (read from the dbt manifest).
+
+models:
+  - name: gold_despesas
+    description: >
+      View de negócio sobre `silver.despesas`: lançamentos de despesas públicas do
+      Estado do Espírito Santo no 1º semestre de 2026. Use para perguntas sobre gastos
+      por favorecido, unidade gestora, função/subfunção de governo, programa, ação,
+      categoria/grupo/elemento de despesa, fonte de recursos e modalidade de aplicação.
+      Os valores relevantes são `valor_empenho`, `valor_liquidado`, `valor_pago` e
+      `valor_rap`. Grão: um lançamento de despesa por linha (`id`).
+    columns:
+      - name: ano
+        description: "Ano de referência do lançamento da despesa (ex.: 2026)."
+        tests:
+          - not_null
+      - name: data
+        description: "Data do lançamento/empenho da despesa."
+      - name: valor_empenho
+        description: "Valor empenhado em reais — reserva orçamentária comprometida para a despesa."
+      - name: valor_liquidado
+        description: "Valor liquidado em reais — despesa reconhecida após verificação da entrega/serviço."
+      - name: valor_pago
+        description: "Valor efetivamente pago em reais."
+      - name: valor_rap
+        description: "Valor inscrito em Restos a Pagar (RAP) em reais — empenhos não pagos no exercício."
+      - name: cpf_cnpj_nis
+        description: "CPF/CNPJ/NIS do favorecido, parcialmente mascarado por sigilo (ex.: `###.095.767-##`)."
+      - name: tipo_favorecido
+        description: "Código do tipo de favorecido (ex.: 1 = pessoa física, 2 = pessoa jurídica)."
+      - name: cargo_funcao
+        description: "Cargo ou função do favorecido, quando aplicável (geralmente nulo)."
+      - name: favorecido
+        description: "Nome ou razão social do beneficiário do pagamento."
+      - name: id_favorecido
+        description: "Identificador interno do favorecido no sistema de origem."
+      - name: tipo_licitacao
+        description: 'Tipo/modalidade de licitação (ex.: "INEXIGIBILIDADE DE LICITAÇÃO", "NÃO APLICÁVEL - DEMAIS CASOS").'
+      - name: historico_documento
+        description: "Texto descritivo (histórico) do documento de despesa."
+      - name: documento
+        description: "Número do documento de despesa (ex.: nota de empenho `2026NE00884`)."
+      - name: documento_empenho
+        description: "Número do documento de empenho associado ao lançamento."
+      - name: codigo_processo
+        description: "Código do processo administrativo relacionado à despesa."
+      - name: processo
+        description: "Número/identificação do processo (frequentemente nulo)."
+      - name: processo_assunto
+        description: "Assunto do processo (frequentemente nulo)."
+      - name: codigo_funcional_programatica
+        description: "Código da classificação funcional-programática."
+      - name: codigo_categoria_economica
+        description: "Código da categoria econômica (3 = despesas correntes, 4 = despesas de capital)."
+      - name: categoria_economica
+        description: 'Categoria econômica da despesa: DESPESAS CORRENTES ou DESPESAS DE CAPITAL.'
+      - name: codigo_unidade_gestora
+        description: "Código da unidade gestora responsável pela execução do gasto."
+      - name: unidade_gestora
+        description: "Nome da unidade gestora (órgão/entidade executor da despesa)."
+      - name: codigo_grupo_despesa
+        description: "Código do grupo de natureza da despesa."
+      - name: grupo_despesa
+        description: 'Grupo da despesa (ex.: PESSOAL E ENCARGOS SOCIAIS, OUTRAS DESPESAS CORRENTES, INVESTIMENTOS).'
+      - name: codigo_elemento_despesa
+        description: "Código do elemento de despesa."
+      - name: elemento_despesa
+        description: "Elemento de despesa — natureza detalhada do gasto (ex.: INDENIZACOES E RESTITUICOES)."
+      - name: descricao_elemento_despesa
+        description: "Descrição complementar do elemento de despesa (frequentemente nulo)."
+      - name: codigo_subtitulo
+        description: "Código do subtítulo/localizador orçamentário."
+      - name: subtitulo
+        description: "Subtítulo/localizador do gasto (ex.: ESTADO)."
+      - name: codigo_fonte
+        description: "Código da fonte de recursos."
+      - name: fonte
+        description: 'Fonte de recursos que financia a despesa (ex.: "Recursos vinculados a fundos").'
+      - name: codigo_detalhamento_fonte
+        description: "Código de detalhamento da fonte de recursos."
+      - name: detalhamento_fonte
+        description: "Descrição do detalhamento da fonte de recursos (frequentemente nulo)."
+      - name: codigo_orgao
+        description: "Código do órgão."
+      - name: orgao
+        description: "Nome do órgão (vazio neste conjunto de dados)."
+      - name: codigo_funcao
+        description: "Código da função de governo."
+      - name: funcao
+        description: 'Função de governo — área de atuação (ex.: ADMINISTRAÇÃO, JUDICIÁRIA).'
+      - name: codigo_subfuncao
+        description: "Código da subfunção de governo."
+      - name: subfuncao
+        description: "Subfunção de governo (ex.: ADMINISTRAÇÃO FINANCEIRA)."
+      - name: codigo_programa
+        description: "Código do programa orçamentário."
+      - name: programa
+        description: "Programa orçamentário."
+      - name: codigo_acao
+        description: "Código da ação orçamentária."
+      - name: acao
+        description: "Ação orçamentária."
+      - name: codigo_modalidade
+        description: "Código da modalidade de aplicação."
+      - name: modalidade
+        description: 'Modalidade de aplicação (ex.: APLICAÇÕES DIRETAS, TRANSFERÊNCIAS A MUNICÍPIOS).'
+      - name: codigo_subelemento_despesa
+        description: "Código do subelemento de despesa."
+      - name: subelemento_despesa
+        description: "Subelemento de despesa — maior detalhamento da natureza do gasto."
+      - name: codigo_gestao_emitente
+        description: "Código da gestão emitente do documento."
+      - name: codigo_plano_orcamentario
+        description: "Código do plano orçamentário (frequentemente nulo)."
+      - name: plano_orcamentario
+        description: "Descrição do plano orçamentário (frequentemente nulo)."
+      - name: numero_processo
+        description: "Número do processo (frequentemente nulo)."
+      - name: codigo_convenio_recebido
+        description: "Código de convênio recebido (frequentemente nulo)."
+      - name: codigo_convenio_concedido
+        description: "Código de convênio concedido (nulo quando 0)."
+      - name: embasamento
+        description: 'Embasamento legal da despesa (ex.: "Lei nº 8.666/1993 - Art. 25").'
+      - name: credor_retencao
+        description: "Identificador do credor de retenção (frequentemente nulo)."
+      - name: nome_credor_retencao
+        description: "Nome do credor de retenção (frequentemente nulo)."
+      - name: tipo_retencao
+        description: "Código do tipo de retenção (frequentemente nulo)."
+      - name: nome_tipo_retencao
+        description: "Descrição do tipo de retenção (frequentemente nulo)."
+      - name: numero_licitacao
+        description: "Número da licitação (nulo quando 0000)."
+      - name: ano_licitacao
+        description: "Ano da licitação (nulo quando 0)."
+      - name: id
+        description: "Identificador único do lançamento de despesa — chave primária."
+        tests:
+          - not_null
+          - unique
+
+  - name: gold_escola
+    description: >
+      Cadastro de escolas do Espírito Santo (passthrough de silver.escola; a camada
+      gold ainda será enriquecida). Base histórica 2008–2025; NÃO está no grão de uma
+      escola por linha (há duplicatas e múltiplas linhas por escola × ano × tipo de
+      ensino). Para juntar com gold_matricula/gold_rendimento, use `inep` (e não
+      `id_escola`, que tem muitos valores sem correspondência). Linha única por `id`.
+    columns:
+      - name: ano
+        description: "Ano de referência do registro da escola (base cobre 2008–2025)."
+      - name: codigo
+        description: "Código interno da escola no sistema estadual."
+      - name: inep
+        description: "Código INEP da escola — identificador nacional e chave de junção com matrícula e rendimento."
+      - name: escola
+        description: "Nome da escola."
+      - name: municipio
+        description: "Município da escola (todos no Espírito Santo)."
+      - name: localizacao
+        description: "Localização da escola (ex.: URBANA, RURAL)."
+      - name: situacao
+        description: "Situação de funcionamento da escola (ex.: ATIVA, PARALISADA)."
+      - name: endereco
+        description: "Logradouro do endereço da escola."
+      - name: numero
+        description: "Número do endereço (nulo quando ausente)."
+      - name: bairro
+        description: "Bairro da escola."
+      - name: cep
+        description: "CEP da escola, apenas dígitos."
+      - name: telefone
+        description: "Telefone da escola, apenas dígitos (nulo quando ausente)."
+      - name: email
+        description: "E-mail de contato da escola, em minúsculas."
+      - name: tipo_ensino
+        description: "Tipo de ensino ofertado (ex.: ENSINO FUNDAMENTAL, ENSINO MÉDIO)."
+      - name: id_tipo_ensino
+        description: "Código do tipo de ensino."
+      - name: nivel_organizacional
+        description: "Nível organizacional da escola."
+      - name: id_escola
+        description: "Identificador da escola no sistema de origem; chave de junção MENOS confiável que INEP."
+      - name: id
+        description: "Identificador único do registro de escola — chave primária."
+        tests: [not_null, unique]
+
+  - name: gold_matricula
+    description: >
+      Fato de matrículas escolares do Espírito Santo, 2008–2025 (passthrough de
+      silver.matricula). Grão: escola × período letivo × modalidade × série × turno.
+      Principal medida: `total_matriculados`. Junta-se a gold_escola por `inep` e é
+      paralela a gold_rendimento (mesma estrutura dimensional, junção por inep + ano
+      + modalidade + serie + turno). Linha única por `id`.
+    columns:
+      - name: ano
+        description: "Ano letivo de referência."
+      - name: codigo
+        description: "Código interno do registro/escola no sistema estadual."
+      - name: inicio_periodo
+        description: "Data de início do período letivo."
+      - name: fim_periodo
+        description: "Data de fim do período letivo."
+      - name: municipio
+        description: "Município da escola."
+      - name: inep
+        description: "Código INEP da escola — chave de junção com gold_escola."
+      - name: escola
+        description: "Nome da escola."
+      - name: submodalidade
+        description: "Submodalidade de ensino (detalhamento da modalidade)."
+      - name: modalidade
+        description: "Modalidade de ensino (ex.: REGULAR, EJA)."
+      - name: serie
+        description: "Série/ano escolar."
+      - name: turno
+        description: "Turno de oferta (ex.: MATUTINO, VESPERTINO, NOTURNO)."
+      - name: quantidade_turmas
+        description: "Quantidade de turmas ofertadas (nulo quando ausente)."
+      - name: vagas_ofertadas
+        description: "Número de vagas ofertadas (nulo quando ausente)."
+      - name: total_matriculados
+        description: "Total de alunos matriculados — principal medida da tabela."
+      - name: vagas_ociosas
+        description: "Vagas não preenchidas (ofertadas menos matriculados)."
+      - name: id_escola
+        description: "Identificador da escola no sistema de origem (junção menos confiável que INEP)."
+      - name: tipo_ensino
+        description: "Tipo de ensino (ex.: ENSINO FUNDAMENTAL, ENSINO MÉDIO)."
+      - name: id_tipo_ensino
+        description: "Código do tipo de ensino."
+      - name: nivel_organizacional
+        description: "Nível organizacional (nulo quando ausente)."
+      - name: id
+        description: "Identificador único do registro de matrícula — chave primária."
+        tests: [not_null, unique]
+
+  - name: gold_rendimento
+    description: >
+      Fato de rendimento escolar (aprovação, reprovação e abandono) do Espírito
+      Santo, 2008–2025 (passthrough de silver.rendimento). Grão: escola × período
+      letivo × modalidade × série × turno. Medidas: total_aprovados, total_reprovados,
+      total_abandonos. Junta-se a gold_escola por `inep` e é paralela a gold_matricula.
+      Linha única por `id`.
+    columns:
+      - name: ano
+        description: "Ano letivo de referência."
+      - name: codigo
+        description: "Código interno do registro/escola no sistema estadual."
+      - name: inicio_periodo
+        description: "Data de início do período letivo."
+      - name: fim_periodo
+        description: "Data de fim do período letivo."
+      - name: municipio
+        description: "Município da escola."
+      - name: inep
+        description: "Código INEP da escola — chave de junção com gold_escola."
+      - name: escola
+        description: "Nome da escola."
+      - name: submodalidade
+        description: "Submodalidade de ensino (detalhamento da modalidade)."
+      - name: modalidade
+        description: "Modalidade de ensino (ex.: REGULAR, EJA)."
+      - name: serie
+        description: "Série/ano escolar."
+      - name: turno
+        description: "Turno de oferta (ex.: MATUTINO, VESPERTINO, NOTURNO)."
+      - name: total_abandonos
+        description: "Total de alunos que abandonaram (nulo quando ausente)."
+      - name: total_aprovados
+        description: "Total de alunos aprovados (nulo quando ausente)."
+      - name: total_reprovados
+        description: "Total de alunos reprovados (nulo quando ausente)."
+      - name: id_escola
+        description: "Identificador da escola no sistema de origem (junção menos confiável que INEP)."
+      - name: tipo_ensino
+        description: "Tipo de ensino (ex.: ENSINO FUNDAMENTAL, ENSINO MÉDIO)."
+      - name: id_tipo_ensino
+        description: "Código do tipo de ensino."
+      - name: nivel_organizacional
+        description: "Nível organizacional (nulo quando ausente)."
+      - name: id
+        description: "Identificador único do registro de rendimento — chave primária."
+        tests: [not_null, unique]
+
+  - name: gold_mapa
+    description: >
+      Registro georreferenciado de estabelecimentos de ensino do Espírito Santo
+      (passthrough de silver.mapa). Inclui coordenadas (coord_x = longitude,
+      coord_y = latitude), dependência administrativa e CNAE. Liga-se PARCIALMENTE a
+      gold_escola por `cod_escola` = inep (apenas ~14% dos registros têm
+      correspondência); `geocodigo` é o código IBGE do município, não da escola.
+      Linha única por `id`.
+    columns:
+      - name: logradouro
+        description: "Logradouro do estabelecimento."
+      - name: zona
+        description: "Zona do estabelecimento (ex.: urbana/rural)."
+      - name: situacao_fisica
+        description: "Situação física do imóvel (nulo quando ausente)."
+      - name: data_referencia
+        description: "Data de referência do registro (texto, como na origem)."
+      - name: telefone
+        description: "Telefone do estabelecimento, apenas dígitos (nulo quando ausente)."
+      - name: geocodigo
+        description: "Código IBGE do município do estabelecimento (não identifica a escola)."
+      - name: fonte
+        description: "Fonte de origem do registro."
+      - name: administracao
+        description: "Dependência administrativa (Municipal, Estadual, Privada, Federal)."
+      - name: numero
+        description: "Número do endereço (nulo quando ausente)."
+      - name: operacional
+        description: "Situação operacional do estabelecimento."
+      - name: classe_cnae
+        description: "Classe CNAE da atividade econômica do estabelecimento."
+      - name: municipio
+        description: "Município do estabelecimento."
+      - name: bairro
+        description: "Bairro do estabelecimento."
+      - name: nome_abreviado
+        description: "Nome abreviado do estabelecimento."
+      - name: sigla_extenso
+        description: "Sigla por extenso do estabelecimento."
+      - name: nome
+        description: "Nome do estabelecimento."
+      - name: cep
+        description: "CEP, apenas dígitos."
+      - name: cod_escola
+        description: "Código da escola; corresponde ao INEP em gold_escola para ~14% dos registros."
+      - name: situacao
+        description: "Situação do estabelecimento."
+      - name: origem
+        description: "Origem do registro (nulo quando ausente)."
+      - name: coord_x
+        description: "Coordenada X (longitude) do estabelecimento."
+      - name: coord_y
+        description: "Coordenada Y (latitude) do estabelecimento."
+      - name: id
+        description: "Identificador único do registro do mapa — chave primária."
+        tests: [not_null, unique]

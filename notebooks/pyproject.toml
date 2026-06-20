@@ -1,0 +1,16 @@
+[project]
+name = "notebooks"
+version = "0.1.0"
+description = "Análise exploratória dos dados públicos do ES"
+requires-python = ">=3.11"
+dependencies = [
+    "jupyter>=1.1",
+    "pandas>=2.2",
+    "sqlalchemy>=2.0",
+    "pg8000>=1.31",
+    "python-dotenv>=1.0",
+    "matplotlib>=3.9",
+    "seaborn>=0.13",
+    "plotly>=5.24",
+]
+

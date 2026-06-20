@@ -1,0 +1,14 @@
+# profiles.yml uses env_var() for all credentials — safe to commit.
+# Pass --profiles-dir dbt_es when running dbt outside this directory.
+dbt_es:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('POSTGRES_HOST', 'localhost') }}"
+      port: "{{ env_var('POSTGRES_PORT', '5432') | int }}"
+      user: "{{ env_var('POSTGRES_USER', 'grupo1') }}"
+      password: "{{ env_var('POSTGRES_PASSWORD', 'grupo1') }}"
+      dbname: "{{ env_var('POSTGRES_DB', 'grupo1') }}"
+      schema: bronze
+      threads: 4

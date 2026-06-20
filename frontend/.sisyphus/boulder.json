@@ -1,0 +1,23 @@
+{
+  "active_plan": "/home/mateus/Documents/Development/UFSC/Projeto em Dados/grupo-1/frontend/.sisyphus/plans/mobile-panel-height-fix.md",
+  "started_at": "2026-05-18T19:07:29.868Z",
+  "session_ids": [
+    "ses_1c3c84264ffeOi0EuXUd4zmPtL"
+  ],
+  "session_origins": {
+    "ses_1c3c84264ffeOi0EuXUd4zmPtL": "direct"
+  },
+  "plan_name": "mobile-panel-height-fix",
+  "agent": "atlas",
+  "task_sessions": {
+    "todo:1": {
+      "task_key": "todo:1",
+      "task_label": "1",
+      "task_title": "Add height: auto to .chat-panel in mobile media query",
+      "session_id": "ses_1c3677b09ffetHuXChHxSQmUSb",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-05-18T19:38:26.301Z"
+    }
+  }
+}

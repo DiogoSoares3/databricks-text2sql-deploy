@@ -1,0 +1,11 @@
+sources:
+  - name: bronze
+    schema: bronze
+    tables:
+      - name: dadosescola
+      - name: dadosmatricula
+      - name: dadosrendimento
+      - name: mapaeducacao
+      - name: despesas_2026_1semestre
+
+

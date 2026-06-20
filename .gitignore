@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+.uv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment
+.env
+.env.local
+!.env.example
+
+# dbt
+elt/dbt_es/target/
+elt/dbt_es/logs/
+elt/dbt_es/dbt_packages/
+
+# Raw data (large external files, not versioned)
+elt/data/raw/*.csv
+elt/data/raw/*.parquet
+elt/data/raw/*.xlsx
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Docker volumes
+postgres_data/
+
+# OS
+.DS_Store
+Thumbs.db
+
+.claude

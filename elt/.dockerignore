@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+dbt_es/target/
+dbt_es/logs/
+dbt_es/dbt_packages/
+data/raw/*.csv
+data/raw/*.parquet
+data/raw/*.xlsx
+tests/

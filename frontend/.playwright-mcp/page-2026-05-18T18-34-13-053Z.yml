@@ -1,0 +1,79 @@
+- main [ref=e4]:
+  - generic [ref=e5]:
+    - complementary [ref=e6]:
+      - generic [ref=e7]:
+        - generic [ref=e8]: G1
+        - generic [ref=e9]:
+          - generic [ref=e10]: Oráculo Grupo 1
+          - generic [ref=e11]: Respostas sobre a plataforma
+      - button "Nova conversa" [ref=e12] [cursor=pointer]
+      - generic [ref=e13]:
+        - generic [ref=e14]:
+          - generic [ref=e15]: Recentes
+          - generic [ref=e16]: "3"
+        - generic [ref=e17]:
+          - generic [ref=e18]:
+            - button "Visão da plataforma Agora mesmo Uma leitura simples da arquitetura." [ref=e19] [cursor=pointer]:
+              - generic [ref=e21]:
+                - generic [ref=e22]:
+                  - generic [ref=e23]: Visão da plataforma
+                  - generic [ref=e24]: Agora mesmo
+                - generic [ref=e25]: Uma leitura simples da arquitetura.
+            - button "Excluir conversa Visão da plataforma" [ref=e26] [cursor=pointer]:
+              - img [ref=e27]
+          - generic [ref=e30]:
+            - button "Tom da conversa Ontem Como deixar a experiência mais natural." [ref=e31] [cursor=pointer]:
+              - generic [ref=e33]:
+                - generic [ref=e34]:
+                  - generic [ref=e35]: Tom da conversa
+                  - generic [ref=e36]: Ontem
+                - generic [ref=e37]: Como deixar a experiência mais natural.
+            - button "Excluir conversa Tom da conversa" [ref=e38] [cursor=pointer]:
+              - img [ref=e39]
+          - generic [ref=e42]:
+            - button "Antes de publicar Quinta-feira Os últimos ajustes da experiência." [ref=e43] [cursor=pointer]:
+              - generic [ref=e45]:
+                - generic [ref=e46]:
+                  - generic [ref=e47]: Antes de publicar
+                  - generic [ref=e48]: Quinta-feira
+                - generic [ref=e49]: Os últimos ajustes da experiência.
+            - button "Excluir conversa Antes de publicar" [ref=e50] [cursor=pointer]:
+              - img [ref=e51]
+      - generic [ref=e54]:
+        - 'button "Tema: sistema (claro)" [ref=e55] [cursor=pointer]'
+        - paragraph [ref=e56]: Seguindo a aparência do sistema operacional
+        - generic [ref=e57]: Plataforma de Dados UFSC · 2026
+    - generic [ref=e58]:
+      - generic [ref=e60]:
+        - generic [ref=e61]: Conversa
+        - heading "Tom da conversa" [level=1] [ref=e62]
+        - paragraph [ref=e63]: 3 mensagens
+      - region "Conversation messages" [ref=e65]:
+        - article [ref=e66]:
+          - generic [ref=e67]:
+            - generic [ref=e68]: IA
+            - generic [ref=e69]: 18:22
+          - paragraph [ref=e70]: A interface precisa sair da frente. O foco tem que ser a pergunta e a resposta.
+        - article [ref=e71]:
+          - generic [ref=e72]:
+            - generic [ref=e73]: Você
+            - generic [ref=e74]: 18:23 · visto
+          - paragraph [ref=e75]: O que faz isso parecer mais próximo de um chat bom de usar?
+        - article [ref=e76]:
+          - generic [ref=e77]:
+            - generic [ref=e78]: IA
+            - generic [ref=e79]: 18:24
+          - paragraph [ref=e80]: Texto curto, bom espaçamento e sugestões que pareçam úteis de verdade.
+      - generic [ref=e82]:
+        - generic [ref=e83]: Mensagem
+        - textbox "Mensagem" [ref=e84]:
+          - /placeholder: Pergunte o que você quiser...
+        - generic [ref=e85]:
+          - generic [ref=e86]:
+            - button "Sugestões" [ref=e87] [cursor=pointer]:
+              - generic [ref=e88]: ⌘
+              - generic [ref=e89]: Sugestões
+            - button "Contexto" [ref=e90] [cursor=pointer]:
+              - generic [ref=e91]: +
+              - generic [ref=e92]: Contexto
+          - button "Perguntar" [disabled] [ref=e93]

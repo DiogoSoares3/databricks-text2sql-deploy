@@ -17,21 +17,27 @@ client's paid workspace is a variables/targets change, not a rewrite.
 | 1 | Target environment | Free Edition **learning lab**; architect FOR paid via DABs targets |
 | 2 | Serving topology | Agent repackaged as an **MLflow `ChatAgent`** logged to Unity Catalog → **Model Serving endpoint**; thin UI App calls it |
 | 3 | Query layer | `gold` = **UC Delta tables** queried via serverless **SQL Warehouse** (Statement Execution API preferred over the connector — no driver in the serving container). `sql_guard` re-dialected to `databricks`; EXPLAIN cost-gate replaced by Warehouse statement timeout + enforced `LIMIT`; `api_reader` role → **UC service principal** with `SELECT` grants on `gold` only |
-| 4 | LLM backend | Native **Foundation Model APIs** (FMAPI): Claude (Opus/Sonnet) for SQL-gen, a smaller model for intent+compose, a strong model as judge. `LLMClient` stays OpenAI-compatible — only `base_url`+token change |
+| 4 | LLM backend | Native **Foundation Model APIs** (FMAPI), confirmed available: SQL-gen → `databricks-claude-opus-4-8` (pending smoke-test; some FMAPI endpoints are rate-limited to 0 on Free Edition, e.g. `databricks-gemini-3-5-flash`); intent/compose → a smaller model (`databricks-gemma-3-12b` or `databricks-meta-llama-3-3-70b-instruct`); judge → an independent strong model (`databricks-gpt-oss-120b` or `databricks-qwen35-122b-a10b`). Reliable fallback: existing **external endpoint** `openai-chat` (`gpt-5-mini`, own OpenAI key). `LLMClient` stays OpenAI-compatible — only `base_url`+token change |
 | 5 | Online eval | Native **Lakehouse Monitoring for GenAI** (Agent Evaluation): judges run on sampled inference-table traces, off the request path. Hand-rolled `schedule_evaluation` fire-and-forget is **deleted** |
 | 6 | Offline eval | **Kept**: `make_judge_scorers` + `mlflow.genai.evaluate()` over a versioned UC Evaluation Dataset, run as a **CI merge gate** (pass_rate threshold) |
 | 7 | A/B testing | **Both layers** — prompt-alias (`PROMPT_ALIAS`, offline pre-merge) + **endpoint traffic-split** canary across served-model versions (online) |
-| 8 | Environments | **3 UC catalogs** `dev`/`hml`/`prod` (each with bronze/silver/gold), one DABs target each. **1 serving endpoint**; promotion via UC model aliases (`@challenger`→`@champion`) + traffic-split (conserves Free-Edition serving quota; flip to 3 endpoints on a client is a targets change) |
+| 8 | Environments | **3 UC catalogs** `dev`/`hml`/`prod` (each with bronze/silver/gold), one DABs target each. **1 serving endpoint**; promotion via UC model aliases (`@challenger`→`@champion`) + traffic-split (conserves Free-Edition serving quota; flip to 3 endpoints on a client is a targets change). **⚠️ Pending:** only the `workspace` catalog exists today — if catalog *creation* is blocked on Free Edition, fall back to 3 schema-namespaces inside `workspace` (e.g. `workspace.{dev,hml,prod}_{bronze,silver,gold}`), still one DABs variable per target |
 | 9 | CI/CD | **GitHub Actions + DABs**. feature→`bundle deploy -t dev`; PR→dbt tests + offline `evaluate()` gate + parity tests→deploy hml; git tag→promote prod (alias swap + traffic ramp) |
 | 10 | Resilience harness | **Keep** LLM circuit-breaker+retry (FMAPI 429s are real on Free Edition) and DB query cache; **drop** the per-request timeout (endpoint timeout covers it). Re-point at Databricks endpoints |
 | 11 | UI | **Streamlit** thin Databricks App calling the serving endpoint. React "Oráculo" deferred/retired (it was never wired to the API anyway) |
 
-## Verify in-workspace BEFORE building (Free Edition unknowns)
+## Phase 0 recon findings (2026-06-20)
 
-1. **Databricks Apps availability** on Free Edition — gates decision #11. If absent, fall back to a notebook/REST client; the endpoint still ships.
-2. **Which Claude/foundation models** the playground exposes and their **rate limits** — caps eval batch size and sampling.
-3. **Serving endpoint quota** — confirms the single-endpoint assumption in #8.
-4. **SQL Warehouse**: serverless availability; confirm **Statement Execution API** vs `databricks-sql-connector`.
+Workspace `7474645097812327` (`REDACTED_EMAIL`), Free Edition.
+
+| Unknown | Result |
+|---|---|
+| **Databricks Apps** | ✅ Available (`apps list` returns empty table, no permission error) — decision #11 holds |
+| **FMAPI models** | ✅ Rich inventory READY: `databricks-claude-opus-4-8`, `gpt-oss-120b/20b`, `qwen35-122b-a10b` (verified 200 — the CLI unmarshal error is a Go-SDK display bug on reasoning outputs, not a failure), `qwen3-next-80b`, `llama-4-maverick`, `llama-3.3-70b`, `gemma-3-12b`, `llama-3.1-8b`, embeddings (`gte-large`, `bge-large`). ⚠️ `databricks-gemini-3-5-flash` is **rate-limited to 0** (disabled). External endpoint `openai-chat`→`gpt-5-mini` exists (own key) as fallback |
+| **Serving quota** | 0 custom served-model endpoints, 0 apps today → headroom for ≥1 custom endpoint (confirm in Phase 4) |
+| **SQL Warehouse** | ✅ `Serverless Starter Warehouse` id **`REDACTED_WAREHOUSE_ID`** (auto-starts on query). Statement Execution API to be confirmed with real id |
+
+**Still pending (3 commands):** (1) statement-exec smoke test with the real warehouse id; (2) smoke-test `databricks-claude-opus-4-8` for rate-limit-0; (3) **catalog creation** — decisive for decision #8 (3 catalogs vs schema-namespaces in `workspace`).
 
 ## Component mapping (current → Databricks)
 

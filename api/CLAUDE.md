@@ -2,6 +2,12 @@
 
 Guidelines for the API project: FastAPI service that translates natural language to SQL and queries the gold layer.
 
+> **Migration in progress (`databricks-impl`):** this agent is being repackaged as an
+> MLflow `ChatAgent` on Databricks Model Serving — `LLMClient` → Foundation Model APIs,
+> asyncpg → SQL Warehouse (Statement Execution API), `sql_guard` → `databricks` dialect,
+> online judging → Lakehouse Monitoring. The pydantic_graph engine is kept. See
+> `docs/databricks-migration-plan.md` for the full mapping and phase plan.
+
 ## Stack
 
 - Python managed with `uv`. Start locally: `uv run uvicorn api.main:app --reload --port 8000`.

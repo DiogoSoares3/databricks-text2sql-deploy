@@ -1,0 +1,83 @@
+# Databricks Migration Plan
+
+Refactor of the text-to-SQL project from a self-hosted stack (FastAPI + Postgres +
+self-hosted MLflow AI Gateway + Docker Compose) into a **Databricks-native**
+solution deployed via **Databricks Asset Bundles (DABs)**. Worked on the
+`databricks-impl` branch.
+
+Framing: we are Data & AI consultants delivering to a client. The build happens
+on **Databricks Free Edition** as a *learning lab*, but every catalog name,
+endpoint, and config is parameterized through DABs targets so that pointing at a
+client's paid workspace is a variables/targets change, not a rewrite.
+
+## Locked decisions
+
+| # | Decision | Choice |
+|---|---|---|
+| 1 | Target environment | Free Edition **learning lab**; architect FOR paid via DABs targets |
+| 2 | Serving topology | Agent repackaged as an **MLflow `ChatAgent`** logged to Unity Catalog → **Model Serving endpoint**; thin UI App calls it |
+| 3 | Query layer | `gold` = **UC Delta tables** queried via serverless **SQL Warehouse** (Statement Execution API preferred over the connector — no driver in the serving container). `sql_guard` re-dialected to `databricks`; EXPLAIN cost-gate replaced by Warehouse statement timeout + enforced `LIMIT`; `api_reader` role → **UC service principal** with `SELECT` grants on `gold` only |
+| 4 | LLM backend | Native **Foundation Model APIs** (FMAPI): Claude (Opus/Sonnet) for SQL-gen, a smaller model for intent+compose, a strong model as judge. `LLMClient` stays OpenAI-compatible — only `base_url`+token change |
+| 5 | Online eval | Native **Lakehouse Monitoring for GenAI** (Agent Evaluation): judges run on sampled inference-table traces, off the request path. Hand-rolled `schedule_evaluation` fire-and-forget is **deleted** |
+| 6 | Offline eval | **Kept**: `make_judge_scorers` + `mlflow.genai.evaluate()` over a versioned UC Evaluation Dataset, run as a **CI merge gate** (pass_rate threshold) |
+| 7 | A/B testing | **Both layers** — prompt-alias (`PROMPT_ALIAS`, offline pre-merge) + **endpoint traffic-split** canary across served-model versions (online) |
+| 8 | Environments | **3 UC catalogs** `dev`/`hml`/`prod` (each with bronze/silver/gold), one DABs target each. **1 serving endpoint**; promotion via UC model aliases (`@challenger`→`@champion`) + traffic-split (conserves Free-Edition serving quota; flip to 3 endpoints on a client is a targets change) |
+| 9 | CI/CD | **GitHub Actions + DABs**. feature→`bundle deploy -t dev`; PR→dbt tests + offline `evaluate()` gate + parity tests→deploy hml; git tag→promote prod (alias swap + traffic ramp) |
+| 10 | Resilience harness | **Keep** LLM circuit-breaker+retry (FMAPI 429s are real on Free Edition) and DB query cache; **drop** the per-request timeout (endpoint timeout covers it). Re-point at Databricks endpoints |
+| 11 | UI | **Streamlit** thin Databricks App calling the serving endpoint. React "Oráculo" deferred/retired (it was never wired to the API anyway) |
+
+## Verify in-workspace BEFORE building (Free Edition unknowns)
+
+1. **Databricks Apps availability** on Free Edition — gates decision #11. If absent, fall back to a notebook/REST client; the endpoint still ships.
+2. **Which Claude/foundation models** the playground exposes and their **rate limits** — caps eval batch size and sampling.
+3. **Serving endpoint quota** — confirms the single-endpoint assumption in #8.
+4. **SQL Warehouse**: serverless availability; confirm **Statement Execution API** vs `databricks-sql-connector`.
+
+## Component mapping (current → Databricks)
+
+| Current | Becomes | Notes |
+|---|---|---|
+| FastAPI `/chat` + `services/sql_agent.answer()` | `ChatAgent.predict()` wrapping the **same pydantic_graph** | new serving seam; `predict` does `asyncio.run(graph)` |
+| pydantic_graph + nodes + state | **Kept unchanged** as the internal engine | — |
+| `agent/llm.py` `LLMClient` → MLflow AI Gateway | Same client, `base_url` → Databricks serving endpoint | OpenAI-compatible |
+| `services/database.py` asyncpg / `api_reader` | Sync SQL-Warehouse client (Statement API) wrapped in `to_thread`; UC grants | DB resilience cache kept |
+| `agent/sql_guard.py` (postgres dialect) | sqlglot `databricks` dialect; gold = `<catalog>.gold` | keep SELECT-only + gold-only + LIMIT injection |
+| EXPLAIN cost-gate (`execute_sql` node + `estimate_cost`) | Warehouse statement timeout + enforced `LIMIT` | delete cost-gate code |
+| `services/evaluation.py` `schedule_evaluation` | **Deleted** → Lakehouse Monitor with registered judges | online path |
+| `register_judges` / `make_judge_scorers` | **Kept**; judges→monitor + offline `evaluate()` | — |
+| `agent/prompts.py` MLflow registry | UC-namespaced prompts `prompts:/<catalog>.<schema>.<name>@alias` | repo-file fallback kept |
+| self-hosted MLflow + MinIO | Managed **MLflow 3** + UC Volumes; `configure_object_store` deleted | — |
+| dbt postgres bronze/silver/gold | **dbt-databricks**; `generate_schema_name` → catalog/schema per target | — |
+| React frontend | **Deferred**; Streamlit App | — |
+| Docker Compose / Makefile | **DABs** `databricks.yml` + GitHub Actions | — |
+
+## Target repo structure
+
+```
+databricks.yml                  # bundle: variables, 3 targets (dev/hml/prod)
+resources/
+  jobs.yml                      # dbt-run, log+register-agent, offline-eval-gate, monitor-refresh
+  serving.yml                   # endpoint + served-model (alias-driven, traffic-split)
+  monitoring.yml                # Lakehouse Monitor for GenAI (judges)
+  app.yml                       # Streamlit App (best-effort)
+src/agent/                      # pydantic_graph kept; ChatAgent wrapper added
+src/agent/serving/chat_agent.py # MLflow ChatAgent entrypoint (logs to UC)
+elt/                            # dbt-databricks project
+app/streamlit_app.py
+.github/workflows/cicd.yml
+```
+
+## Phased plan (each phase independently verifiable)
+
+- **Phase 0 — Recon & skeleton.** Verify the 4 unknowns. `databricks bundle init`; define 3 targets + variables (catalog, endpoint, warehouse id, model names). *Verify:* `bundle validate` passes; `bundle deploy -t dev` creates empty catalogs.
+- **Phase 1 — Data/medallion.** Port dbt to `dbt-databricks`; bronze loader → UC Volume + Delta; `generate_schema_name` → per-target catalog. *Verify:* `dbt build -t dev` produces `dev.gold.*`; `dbt test` green.
+- **Phase 2 — Query layer.** Swap `Database` to Statement Execution API; re-dialect `sql_guard`; drop cost-gate → timeout/LIMIT; UC service-principal grants on `gold` only. *Verify:* adapted `test_sql_guard` green; agent reads `dev.gold` end-to-end.
+- **Phase 3 — LLM backend.** Point `LLMClient` at FMAPI endpoints; assign the 3 model roles; keep retry/breaker. *Verify:* a node round-trips a typed output against a real endpoint.
+- **Phase 4 — Agent as served model.** `ChatAgent` wrapper; `mlflow.pyfunc.log_model` → register to UC; deploy endpoint via `serving.yml`; confirm trace autolog. *Verify:* endpoint `invocations` returns answer+sql+trace; trace visible in MLflow.
+- **Phase 5 — Evals.** Register judges; attach Lakehouse Monitor (online); offline `evaluate()` job over a UC Evaluation Dataset built from traces. *Verify:* monitor table populates; `evaluate()` emits pass_rate.
+- **Phase 6 — CI/CD + A/B promotion.** GitHub Actions: branch→dev, PR→eval gate→hml, tag→prod alias swap; document canary traffic-split + prompt-alias flows. *Verify:* a PR runs the gate; a tag promotes `@champion`.
+- **Phase 7 — Streamlit App** (best-effort per Phase 0). *Verify:* App chats against prod endpoint.
+
+## Status
+
+Planning complete (this document). No implementation started. Resume at **Phase 0**.

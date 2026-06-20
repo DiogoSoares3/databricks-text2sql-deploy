@@ -37,7 +37,14 @@ Workspace `7474645097812327` (`REDACTED_EMAIL`), Free Edition.
 | **Serving quota** | 0 custom served-model endpoints, 0 apps today → headroom for ≥1 custom endpoint (confirm in Phase 4) |
 | **SQL Warehouse** | ✅ `Serverless Starter Warehouse` id **`REDACTED_WAREHOUSE_ID`** (auto-starts on query). Statement Execution API to be confirmed with real id |
 
-**Still pending (3 commands):** (1) statement-exec smoke test with the real warehouse id; (2) smoke-test `databricks-claude-opus-4-8` for rate-limit-0; (3) **catalog creation** — decisive for decision #8 (3 catalogs vs schema-namespaces in `workspace`).
+**Round 2 results:**
+- **Statement Execution API ✅** — `SELECT 1` via warehouse `REDACTED_WAREHOUSE_ID` SUCCEEDED. Note: rows return as **strings** in `data_array`; cast using `manifest.schema.columns[].type_name` (Phase 2 row-mapping detail).
+- **`databricks-claude-opus-4-8` ❌ rate-limited to 0** (same as Gemini) — **premium hosted models are disabled on Free Edition**. Native FMAPI plan stands but with **open-weight** models only (Claude/Gemini are a paid-workspace upgrade). `qwen35-122b-a10b` confirmed working (HTTP 200).
+- **Catalog creation ⚠️** — bare `catalogs create` fails: Free Edition uses **Default Storage**, no storage root passed. UI can create on default storage; testing whether SQL `CREATE CATALOG` / `CREATE SCHEMA workspace.*` works headless (DABs/CI needs a non-UI path).
+
+**Still pending (round 3):** probe `gpt-oss-120b` (SQL-gen) + `gemma-3-12b` (small) for rate-limit-0; test SQL `CREATE CATALOG` (path A) vs `CREATE SCHEMA workspace.*` (path B) to lock decision #8.
+
+Revised model assignment (decision #4, open-weight only): SQL-gen → `databricks-gpt-oss-120b` (pending probe; else `qwen35-122b`); intent/compose → `databricks-gemma-3-12b` (pending; else `gpt-oss-20b`); judge → `databricks-qwen35-122b-a10b` (confirmed, independent from SQL-gen). External `openai-chat` (`gpt-5-mini`) remains the always-on fallback.
 
 ## Component mapping (current → Databricks)
 

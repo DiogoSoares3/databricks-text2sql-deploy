@@ -1,25 +1,30 @@
 # CLAUDE.md — ELT Pipeline
 
-Guidelines for the ELT project: Python data loading scripts + dbt transforms on PostgreSQL.
+Guidelines for the ELT project: Python data loading + dbt transforms on Databricks (Unity Catalog medallion).
+
+> Migrated from PostgreSQL to **Databricks** (`databricks-impl` branch). See
+> `docs/databricks-migration-plan.md`. The medallion lives in a per-environment
+> Unity Catalog catalog (`text2sql_{dev,hml,prod}`), built on a serverless SQL
+> Warehouse; the catalog is the env boundary, schema names stay `bronze`/`silver`/`gold`.
 
 ## Stack
 
-- Python managed with `uv`. Run scripts via `uv run python scripts/load_raw.py`.
-- dbt Core with postgres adapter. All dbt commands run from the repo root via `make dbt-run`, or manually with `--project-dir dbt_es --profiles-dir dbt_es`.
-- PostgreSQL with three schemas: `bronze`, `silver`, `gold`.
+- Python managed with `uv`. Run the loader via `uv run python scripts/load_raw.py`.
+- dbt Core with the **`databricks`** adapter (`dbt-databricks`). Run with `--project-dir dbt_es --profiles-dir dbt_es`; the target catalog comes from `DBT_CATALOG` and auth from `DATABRICKS_TOKEN` (mint a short-lived OAuth token with `databricks auth token`).
+- Unity Catalog with three schemas per catalog: `bronze`, `silver`, `gold`. Spark SQL dialect (backtick identifiers, `to_date(..., 'dd/MM/yyyy')`, 3-arg `regexp_replace`, `::int`/`::decimal`/`::double` casts).
 
 ## Medallion Architecture
 
-- **bronze**: raw data as-is, loaded by Python scripts. Tables mirror source CSV columns exactly, plus a `_loaded_at TIMESTAMPTZ` column. No transformations.
+- **bronze**: raw data as-is, ingested by `load_raw.py` — CSVs are staged to a UC Volume (`<catalog>.bronze.raw`) and loaded with `read_files` (all columns as strings), plus `_source_file` and `_loaded_at`. Large files are sampled (header + first N rows). No transformations.
 - **silver**: cleaned, typed, deduplicated. One model per bronze table. Always use `{{ ref() }}` — never raw table names.
 - **gold**: business-level views combining silver models. These are queried by the FastAPI agent. Default materialization is `view`; only override to `table` if query performance requires it.
 
 ## Raw Loading (`scripts/`)
 
-- `load_raw.py` reads CSVs from `data/raw/` and bulk-loads them to the `bronze` schema using pandas `to_sql` or psycopg2 COPY.
-- Never write SQL DDL manually for bronze tables — infer schema from the CSV.
-- Connection string from env var `DATABASE_URL`. Never hardcode credentials.
-- Idempotent: truncate-then-load, not append. Running it twice must produce the same result.
+- `load_raw.py` stages CSVs from `data/raw/` to a UC Volume and creates bronze Delta tables with `read_files` (all columns as strings — silver does the typing). Auth via the Databricks SDK's unified resolution (CLI OAuth or `DATABRICKS_HOST`/`DATABRICKS_TOKEN`); catalog/warehouse from `DBT_CATALOG`/`DATABRICKS_WAREHOUSE_ID`.
+- Never write per-column DDL for bronze — `read_files` infers columns from the CSV header.
+- Idempotent: `CREATE OR REPLACE TABLE` per file. Running it twice produces the same result.
+- Large files (> `SAMPLE_THRESHOLD_MB`) are sampled to `SAMPLE_MAX_ROWS` rows to stay within Free-Edition limits.
 - `data/raw/` is gitignored. Place raw CSVs there manually before running the loader.
 
 ## dbt Conventions

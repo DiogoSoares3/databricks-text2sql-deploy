@@ -25,6 +25,7 @@ client's paid workspace is a variables/targets change, not a rewrite.
 | 9 | CI/CD | **GitHub Actions + DABs**. feature→`bundle deploy -t dev`; PR→dbt tests + offline `evaluate()` gate + parity tests→deploy hml; git tag→promote prod (alias swap + traffic ramp) |
 | 10 | Resilience harness | **Keep** LLM circuit-breaker+retry (FMAPI 429s are real on Free Edition) and DB query cache; **drop** the per-request timeout (endpoint timeout covers it). Re-point at Databricks endpoints |
 | 11 | UI | **Streamlit** thin Databricks App calling the serving endpoint. React "Oráculo" deferred/retired (it was never wired to the API anyway) |
+| 12 | Medallion scope | **Full medallion per env**: each of `text2sql_{dev,hml,prod}` holds its own `bronze`/`silver`/`gold`; dbt builds all three (one per DABs target) so transform changes are validated in `dev.gold` before reaching `prod.gold`. The **agent reads only its env's `gold`** — `bronze`/`silver` are dbt build dependencies the agent never queries (`sql_guard` enforces gold-only; `api_reader` SP gets `SELECT` on `gold` only) |
 
 ## Phase 0 recon findings (2026-06-20)
 
@@ -93,4 +94,19 @@ app/streamlit_app.py
 
 ## Status
 
-Planning complete (this document). No implementation started. Resume at **Phase 0**.
+**Phase 0 complete** (2026-06-20). Recon closed (all 4 unknowns resolved above);
+`databricks.yml` skeleton with three targets + variables validates on all targets;
+catalogs `text2sql_{dev,hml,prod}` bootstrapped; `resources/schemas.yml` defines the
+bundle-managed `bronze`/`silver`/`gold`; `bundle deploy -t dev` created the clean
+schemas in `text2sql_dev`.
+
+Notable Phase 0 decisions:
+- **`dev` target uses no `mode`** (not `mode: development`): the dev-mode per-developer
+  name prefix (`dev_<user>_gold`) breaks the medallion contract. Env isolation is the
+  catalog, not a name prefix. Schedule-pausing in dev, if wanted later, goes through
+  `presets.trigger_pause_status` explicitly.
+- **Destructive-deploy policy:** `--auto-approve` is fine for `dev` (and dev in CI); on
+  `hml`/`prod` a destructive plan (UC schema/volume drop) must be human-reviewed.
+
+**Resume at Phase 1** — port dbt to `dbt-databricks`, point it at the per-target catalog
++ Warehouse `REDACTED_WAREHOUSE_ID`, build `bronze`→`silver`→`gold` in `text2sql_dev`.

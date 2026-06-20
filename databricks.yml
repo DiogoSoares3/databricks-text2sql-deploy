@@ -1,0 +1,60 @@
+# Databricks Asset Bundle for the text-to-SQL agent.
+# See docs/databricks-migration-plan.md for the full migration plan and decisions.
+#
+# Phase 0 skeleton: bundle identity, environment variables, and the three targets
+# (dev/hml/prod). Resources (dbt job, serving endpoint, monitor, app) are added in
+# later phases under resources/ and wired here via `include`.
+#
+# One Free Edition workspace hosts all three targets; they differ only by the
+# `catalog` variable (text2sql_{dev,hml,prod}), each holding its own bronze/silver/gold.
+
+bundle:
+  name: text2sql
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog holding this environment's bronze/silver/gold medallion.
+  warehouse_id:
+    description: Serverless SQL Warehouse id used for dbt builds and the agent's gold queries.
+    default: REDACTED_WAREHOUSE_ID
+  llm_endpoint_sql:
+    description: Foundation Model API endpoint for SQL generation and repair.
+    default: databricks-gpt-oss-120b
+  llm_endpoint_small:
+    description: Foundation Model API endpoint for intent classification and answer composition.
+    default: databricks-gemma-3-12b
+  judge_endpoint:
+    description: Foundation Model API endpoint for LLM-as-judge evaluation (kept independent of the SQL endpoint).
+    default: databricks-qwen35-122b-a10b
+
+targets:
+  dev:
+    # No `mode: development`: the catalog (text2sql_dev) is our env isolation
+    # boundary, so medallion schema names must stay stable (bronze/silver/gold) for
+    # dbt + sql_guard. Development mode's per-developer name prefix (dev_<user>_gold)
+    # would break that contract, so we omit the mode. Schedule-pausing in dev, if
+    # wanted later, is set explicitly via presets.trigger_pause_status.
+    default: true
+    workspace:
+      host: https://REDACTED_DATABRICKS_HOST
+    variables:
+      catalog: text2sql_dev
+
+  hml:
+    mode: production
+    workspace:
+      host: https://REDACTED_DATABRICKS_HOST
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: text2sql_hml
+
+  prod:
+    mode: production
+    workspace:
+      host: https://REDACTED_DATABRICKS_HOST
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: text2sql_prod

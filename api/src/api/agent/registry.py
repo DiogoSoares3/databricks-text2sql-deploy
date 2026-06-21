@@ -134,3 +134,35 @@ def register_judges(settings: Settings) -> RegisterReport:
 
     logger.info("judges done — %d registered, %d unchanged", registered, skipped)
     return RegisterReport(registered=registered, skipped=skipped)
+
+
+def start_monitoring(settings: Settings) -> int:
+    """Schedule the registered judges as online scorers (native production
+    monitoring). Each runs server-side on a sample of the served endpoint's
+    traces — this is the online path that replaced the hand-rolled
+    ``schedule_evaluation``. Idempotent; soft-skips when judging is disabled or
+    the feature is unavailable (e.g. Free Edition), so it never breaks a deploy.
+    """
+    from mlflow.genai.scorers import ScorerSamplingConfig, get_scorer
+
+    if not settings.judge.enabled:
+        logger.warning("JUDGE_LLM_ENDPOINT is unset — skipping online monitoring.")
+        return 0
+    exp = mlflow.get_experiment_by_name(settings.mlflow_experiment)
+    if exp is None:
+        logger.warning("experiment %s not found — skipping monitoring", settings.mlflow_experiment)
+        return 0
+
+    config = ScorerSamplingConfig(sample_rate=settings.judge.sample_rate)
+    started = 0
+    for metric, _, _ in JUDGE_METRICS:
+        name = f"judge_{metric}"
+        try:
+            get_scorer(experiment_id=exp.experiment_id, name=name).start(sampling_config=config)
+            logger.info("started online scorer %s @ sample_rate=%s", name, config.sample_rate)
+            started += 1
+        except Exception as exc:
+            logger.warning("could not start online scorer %s: %s", name, exc)
+
+    logger.info("online monitoring — %d scorer(s) scheduled", started)
+    return started

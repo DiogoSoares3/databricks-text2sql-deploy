@@ -12,7 +12,6 @@ from api.agent.state import AgentState
 from api.config import Settings
 from api.guards import redact_pii
 from api.models.chat import ChatResponse, ChatTurn
-from api.services.evaluation import EvalContext, format_history, schedule_evaluation
 
 _DEGRADED_ANSWER = (
     "Estou temporariamente sem acesso ao modelo de linguagem. Tente novamente em instantes."
@@ -65,18 +64,6 @@ async def answer(
                 "has_chart": response.chart is not None,
             }
         )
-
-        if final.intent == "data" and final.sql and not final.sql_errors:
-            schedule_evaluation(
-                settings,
-                response.trace_id,
-                EvalContext(
-                    question=question,
-                    sql=final.sql,
-                    schema_context=final.schema_context,
-                    rows=final.row_summary,
-                    answer=response.answer,
-                    history=format_history(history),
-                ),
-            )
+        # Online judging is no longer scheduled per-request: Lakehouse Monitoring
+        # scores the served endpoint's inference table on a schedule (Phase 5).
         return response

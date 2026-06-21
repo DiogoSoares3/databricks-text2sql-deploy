@@ -1,21 +1,14 @@
-"""LLM-as-judge quality, shared by online monitoring and offline evaluation.
+"""LLM-as-judge quality for **offline** evaluation.
 
-The same three reference-free rubrics back two call sites:
-
-- **Online** (``schedule_evaluation``): after a data turn completes, score it
-  fire-and-forget (``asyncio.create_task``) and log each verdict as an MLflow
-  feedback assessment on the turn's live trace. Never adds request latency.
-- **Offline** (``make_judge_scorers``): the same rubrics wrapped as
-  ``mlflow.genai`` scorers so ``mlflow.genai.evaluate()`` can grade a curated,
-  versioned Evaluation Dataset and produce an Evaluation Run. See
-  ``scripts/evaluate_agent.py``.
-
-Both paths share one rubric-application core (``_render_judge`` + ``JUDGE_METRICS``),
-so a change to a judge prompt or scale takes effect in both at once.
+Online scoring of live production turns is handled natively by Lakehouse
+Monitoring on the served endpoint's inference table (the registered judges from
+``agent/registry.py``) — not by this module. Here the same three reference-free
+rubrics are wrapped as ``mlflow.genai`` scorers so ``mlflow.genai.evaluate()``
+can grade a curated, versioned Evaluation Dataset and produce an Evaluation Run
+(the CI regression gate). See ``scripts/evaluate_agent.py``.
 
 The judge calls a Databricks Foundation Model API serving endpoint
-(``judge_llm_endpoint``, e.g. ``databricks-qwen35-122b-a10b``). When the endpoint
-name is unset the online feature is disabled — the agent runs unchanged, unscored.
+(``judge_llm_endpoint``, e.g. ``databricks-meta-llama-3-3-70b-instruct``).
 
 Three reference-free metrics (no ground-truth labels, not blocked by dirty
 gold data):
@@ -26,15 +19,11 @@ gold data):
 
 from __future__ import annotations
 
-import asyncio
-import logging
-import random
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, cast
 
-import mlflow
-from mlflow.entities import AssessmentSource, AssessmentSourceType, Feedback
+from mlflow.entities import Feedback
 from mlflow.genai import scorer
 from mlflow.genai.scorers import Scorer
 from pydantic_ai import Agent
@@ -47,11 +36,6 @@ from api.agent.prompts import fetch_prompt, render_prompt
 from api.config import Settings
 from api.models.chat import ChatTurn
 from api.services.databricks_auth import resolve_token, serving_base_url
-
-logger = logging.getLogger(__name__)
-
-# Keep references to in-flight tasks so they are not garbage-collected mid-run.
-_tasks: set[asyncio.Task] = set()
 
 
 @dataclass
@@ -132,55 +116,6 @@ def _render_judge(ctx: EvalContext, prompt_name: str, fields: tuple[str, ...]) -
         fetch_prompt(prompt_name, alias="production"),
         **{f: getattr(ctx, f) for f in fields},
     )
-
-
-async def _judge_one(
-    agent: Agent[None, Verdict], ctx: EvalContext, prompt_name: str, fields: tuple[str, ...]
-) -> Verdict:
-    system, user = _render_judge(ctx, prompt_name, fields)
-    result = await agent.run(user, instructions=system or None)
-    return result.output
-
-
-async def evaluate_turn(settings: Settings, trace_id: str, ctx: EvalContext) -> None:
-    agent = _build_agent(settings)
-    try:
-        with mlflow.start_span(name="judge_evaluation", span_type="LLM") as span:
-            span.set_inputs({"trace_id": trace_id, "question": ctx.question})
-            verdicts = await asyncio.gather(
-                *(_judge_one(agent, ctx, p, f) for _, p, f in JUDGE_METRICS),
-                return_exceptions=True,
-            )
-            scores: dict[str, float] = {}
-            for (name, _, _), verdict in zip(JUDGE_METRICS, verdicts, strict=True):
-                if isinstance(verdict, BaseException):
-                    logger.warning("judge %s failed: %s", name, verdict)
-                    continue
-                scores[name] = float(verdict.score)
-                mlflow.log_feedback(
-                    trace_id=trace_id,
-                    name=f"judge_{name}",
-                    value=float(verdict.score),
-                    source=AssessmentSource(
-                        source_type=AssessmentSourceType.LLM_JUDGE,
-                        source_id=settings.judge.llm_endpoint,
-                    ),
-                    rationale=_feedback_rationale(verdict),
-                )
-            span.set_outputs(scores)
-    except Exception as exc:  # judging is best-effort observability
-        logger.warning("judge evaluation failed for %s: %s", trace_id, exc)
-
-
-def schedule_evaluation(settings: Settings, trace_id: str | None, ctx: EvalContext) -> None:
-    """Sampled, fire-and-forget scheduling. No-op when judging is disabled."""
-    if not settings.judge.enabled or not trace_id:
-        return
-    if random.random() >= settings.judge.sample_rate:
-        return
-    task = asyncio.create_task(evaluate_turn(settings, trace_id, ctx))
-    _tasks.add(task)
-    task.add_done_callback(_tasks.discard)
 
 
 # ── Offline evaluation ───────────────────────────────────────────────────────

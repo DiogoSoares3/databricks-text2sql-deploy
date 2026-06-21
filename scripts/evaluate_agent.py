@@ -108,8 +108,9 @@ def main() -> int:
 
     settings = get_settings()
     mlflow.set_tracking_uri(settings.mlflow_tracking_uri)
+    mlflow.set_registry_uri(settings.mlflow_registry_uri)
     mlflow.set_experiment(settings.mlflow_experiment)
-    mlflow.pydantic_ai.autolog() 
+    mlflow.pydantic_ai.autolog()
 
     if not settings.llm.enabled:
         logger.error("LLM_ENABLED is false — the agent would return canned text. Aborting.")

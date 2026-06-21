@@ -151,6 +151,18 @@ scorers (`registry.start_monitoring`); offline `evaluate()` kept as the CI gate
 inference tables, so serving traces are no-ops and the online monitor has nothing to score
 *here* — code-complete, a config flip on the client's paid workspace. Offline gate is functional.
 
-**Resume at Phase 6** — GitHub Actions + DABs CI/CD. **Needs the user**: a GitHub remote (repo
-has none) + repo secrets. The deploy flow must re-run `grant_serving.py` after each serving
-rollout (SP rotates). Then Phase 7 (Streamlit App).
+**Phase 6 complete** (`df1856d`). GitHub Actions (`.github/workflows/cicd.yml` + a composite
+deploy action): PR→main runs quality + bundle validate (all targets) + a **hard offline eval
+gate** (`evaluate_agent.py --min-pass-rate`, evaluating the committed `scripts/eval_seed.json`
+directly so it runs on a plain runner — mlflow.genai UC datasets need Spark/Connect compute);
+push branch→dev, push main→dbt build/test + hml, tag `v*`→prod. Auth is env-based (PAT or SP
+M2M, CLI auto-detects). `grant_serving.py` now self-probes so the rotating serving SP is
+discoverable right after deploy. `serving.yml` moved to `resources/reference/` (serving is
+script-managed on Free Edition). Gate verified live end-to-end (8 questions, 3 judges).
+
+**To activate CI, the user must**: create a PAT (`databricks tokens create`) and add GitHub
+secrets `DATABRICKS_HOST` + `DATABRICKS_TOKEN` (repo Settings → Secrets → Actions; `gh` not
+installed). The workflow lives on `databricks-impl`; it activates on PRs once merged to `main`.
+
+**Resume at Phase 7** — Streamlit Databricks App calling `text2sql-agent-<env>`
+(`resources/app.yml`). Apps are confirmed available on Free Edition.

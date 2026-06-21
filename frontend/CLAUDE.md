@@ -1,5 +1,14 @@
 # CLAUDE.md — React + Vite Frontend
 
+> **⚠️ Deferred / not the deployed UI (Databricks migration).** The shipped UI for the
+> Databricks-native stack is the **Streamlit Databricks App** in `app/` (governed, app-SP
+> auth, deploys via the bundle, renders charts, closes the feedback loop). This React app
+> was never wired to the real API (`handleSendMessage` uses hardcoded templates; `api.ts`
+> targets a stale `/api/query/` endpoint; `QueryResponse` ≠ the real `ChatResponse`). It is
+> **kept, not deleted**, as a starting point for a future *external* product surface (hosted
+> outside Databricks, e.g. Vercel, calling the serving endpoint through a thin backend proxy
+> so the token stays server-side). Do not assume it runs.
+
 Guidelines for the frontend project: chatbot UI and visualizations that call the FastAPI backend.
 
 ## Stack

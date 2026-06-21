@@ -1,0 +1,30 @@
+# Scheduled medallion refresh: run the dbt build (bronze→silver→gold) on a cadence,
+# on serverless compute. Created PAUSED — unpause per env when you want it live.
+# Per-target catalog comes from ${var.catalog} (the dbt_task overrides the profile).
+
+resources:
+  jobs:
+    medallion_refresh:
+      name: medallion-refresh-${bundle.target}
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: America/Sao_Paulo
+        pause_status: PAUSED
+      tasks:
+        - task_key: dbt_build
+          dbt_task:
+            project_directory: ../elt/dbt_es
+            profiles_directory: ../elt/dbt_es
+            commands:
+              - dbt deps
+              - dbt build
+            catalog: ${var.catalog}
+            schema: bronze
+            warehouse_id: ${var.warehouse_id}
+          environment_key: dbt
+      environments:
+        - environment_key: dbt
+          spec:
+            client: "2"
+            dependencies:
+              - dbt-databricks>=1.8,<2.0

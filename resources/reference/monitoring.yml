@@ -1,0 +1,36 @@
+# Online monitoring — REFERENCE / paid-workspace spec (NOT deployed on Free Edition).
+#
+# Free Edition does not support serving inference tables, so serving traces are
+# no-ops and there is nothing to monitor online here. On a paid workspace the
+# online quality loop is two pieces:
+#
+# 1. Inference table — already wired: scripts/deploy_serving.py::_enable_inference_table
+#    turns on the AI Gateway inference table (<catalog>.default.agent_inference_*),
+#    which is best-effort and silently skipped on Free Edition.
+#
+# 2. Scheduled LLM judges — already wired: scripts/start_monitoring.py registers the
+#    three judges (api/.../registry.py::register_judges) and starts them as scheduled
+#    scorers (ScorerSamplingConfig) on the endpoint's production traces. Set
+#    JUDGE_LLM_ENDPOINT, then: `cd api && uv run python ../scripts/start_monitoring.py`.
+#
+# Optionally, drift/stats monitoring on the inference table via a Lakehouse
+# quality monitor (a real DAB resource on a paid workspace) — sketch:
+#
+# resources:
+#   quality_monitors:
+#     agent_inference:
+#       table_name: ${var.catalog}.default.agent_inference_payload
+#       output_schema_name: ${var.catalog}.default
+#       assets_dir: /Workspace/Users/${workspace.current_user.userName}/monitors
+#       schedule:
+#         quartz_cron_expression: "0 0 7 * * ?"
+#         timezone_id: America/Sao_Paulo
+#       inference_log:
+#         granularities: ["1 day"]
+#         timestamp_col: timestamp
+#         model_id_col: served_model_name   # champion vs challenger — A/B online compare
+#         prediction_col: output
+#         problem_type: PROBLEM_TYPE_CLASSIFICATION
+#
+# To activate on the client workspace: move this file up to resources/ (so the
+# `resources/*.yml` glob includes it) and `databricks bundle deploy -t <env>`.

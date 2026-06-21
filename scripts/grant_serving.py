@@ -43,18 +43,18 @@ def _run(w: WorkspaceClient, warehouse_id: str, sql: str) -> tuple[str, list[lis
     return str(r.status.state), [list(row) for row in rows or []]
 
 
-def _discover_principal(w: WorkspaceClient, warehouse_id: str) -> str | None:
-    """The SP whose recent statement failed for lack of catalog access."""
-    sql = """SELECT executed_by FROM system.query.history
+def _discover_principals(w: WorkspaceClient, warehouse_id: str) -> list[str]:
+    """Every SP whose recent statement failed for lack of catalog access. A canary
+    serves >1 entity, each under its own SP, so we grant all of them — not just one."""
+    sql = """SELECT DISTINCT executed_by FROM system.query.history
     WHERE start_time > current_timestamp() - INTERVAL 24 HOURS
-      AND (error_message ILIKE '%USE CATALOG%' OR error_message ILIKE '%BROWSE%')
-    ORDER BY start_time DESC LIMIT 1"""
+      AND (error_message ILIKE '%USE CATALOG%' OR error_message ILIKE '%BROWSE%')"""
     try:
         _, rows = _run(w, warehouse_id, sql)
-        return rows[0][0] if rows else None
+        return [r[0] for r in rows if r[0]]
     except Exception as exc:
-        logger.warning("could not query history for the serving principal: %s", exc)
-        return None
+        logger.warning("could not query history for the serving principal(s): %s", exc)
+        return []
 
 
 def _probe(w: WorkspaceClient, endpoint: str) -> None:
@@ -81,30 +81,33 @@ def main() -> int:
 
     w = WorkspaceClient()
     wid = settings.databricks_warehouse_id
-    principal = args.principal or _discover_principal(w, wid)
-    if not principal:
-        # Fresh deploy: no failed query to discover from yet. Probe the endpoint
-        # (its SP fails for lack of grants), then re-discover from the new failure.
+    principals = [args.principal] if args.principal else _discover_principals(w, wid)
+    if not principals:
+        # Fresh deploy: no failed query to discover from yet. Probe the endpoint a
+        # few times (each served entity's SP fails for lack of grants, surfacing it
+        # — a canary routes across >1 entity), then re-discover from the failures.
         env = args.catalog.removeprefix("text2sql_") or "dev"
         endpoint = args.endpoint or f"text2sql-agent-{env}"
         logger.info("no principal in history — probing %s to surface it", endpoint)
-        _probe(w, endpoint)
+        for _ in range(6):
+            _probe(w, endpoint)
         time.sleep(20)
-        principal = _discover_principal(w, wid)
-    if not principal:
+        principals = _discover_principals(w, wid)
+    if not principals:
         logger.error("no serving principal found — deploy the endpoint first, or pass --principal")
         return 1
 
-    logger.info("granting read access on %s.gold to `%s`", args.catalog, principal)
-    for stmt in (
-        f"GRANT USE CATALOG ON CATALOG {args.catalog} TO `{principal}`",
-        # BROWSE lets the agent enumerate gold tables (SHOW TABLES) without data access.
-        f"GRANT BROWSE ON CATALOG {args.catalog} TO `{principal}`",
-        f"GRANT USE SCHEMA ON SCHEMA {args.catalog}.gold TO `{principal}`",
-        f"GRANT SELECT ON SCHEMA {args.catalog}.gold TO `{principal}`",
-    ):
-        _run(w, wid, stmt)
-        logger.info("ok: %s", stmt)
+    logger.info("granting read access on %s.gold to %d principal(s)", args.catalog, len(principals))
+    for principal in principals:
+        for stmt in (
+            f"GRANT USE CATALOG ON CATALOG {args.catalog} TO `{principal}`",
+            # BROWSE lets the agent enumerate gold tables (SHOW TABLES) without data access.
+            f"GRANT BROWSE ON CATALOG {args.catalog} TO `{principal}`",
+            f"GRANT USE SCHEMA ON SCHEMA {args.catalog}.gold TO `{principal}`",
+            f"GRANT SELECT ON SCHEMA {args.catalog}.gold TO `{principal}`",
+        ):
+            _run(w, wid, stmt)
+        logger.info("ok: granted `%s`", principal)
     return 0
 
 

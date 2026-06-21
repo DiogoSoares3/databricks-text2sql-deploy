@@ -23,7 +23,9 @@ from databricks.sdk import WorkspaceClient
 from databricks.sdk.service.serving import (
     AiGatewayInferenceTableConfig,
     EndpointCoreConfigInput,
+    Route,
     ServedEntityInput,
+    TrafficConfig,
 )
 
 from api.config import get_settings
@@ -67,7 +69,11 @@ def main() -> int:
     version = mlflow.MlflowClient().get_model_version_by_alias(registered_name, args.alias).version
     endpoint = f"text2sql-agent-{_env_suffix(args.catalog)}"
 
+    # Stable entity name "champion" (shared with canary.py) so flipping a canary
+    # on/off reuses the same served entity — and therefore the same already-granted
+    # serving principal — instead of minting a new SP that needs re-granting.
     served = ServedEntityInput(
+        name="champion",
         entity_name=registered_name,
         entity_version=version,
         scale_to_zero_enabled=True,
@@ -81,14 +87,22 @@ def main() -> int:
             "MLFLOW_EXPERIMENT": settings.mlflow_experiment,
         },
     )
-    config = EndpointCoreConfigInput(name=endpoint, served_entities=[served])
+    # 100% to champion — explicitly resets any prior canary traffic split.
+    traffic = TrafficConfig(
+        routes=[Route(served_model_name="champion", traffic_percentage=100)]
+    )
+    config = EndpointCoreConfigInput(
+        name=endpoint, served_entities=[served], traffic_config=traffic
+    )
 
     w = WorkspaceClient()
     exists = any(e.name == endpoint for e in w.serving_endpoints.list())
     logger.info("%s endpoint %s → %s v%s", "updating" if exists else "creating", endpoint,
                 registered_name, version)
     if exists:
-        w.serving_endpoints.update_config(name=endpoint, served_entities=[served])
+        w.serving_endpoints.update_config(
+            name=endpoint, served_entities=[served], traffic_config=traffic
+        )
     else:
         w.serving_endpoints.create(name=endpoint, config=config)
 

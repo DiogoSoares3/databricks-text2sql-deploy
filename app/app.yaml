@@ -1,0 +1,10 @@
+# Databricks App entrypoint. SERVING_ENDPOINT defaults to dev; the bundle app
+# resource (resources/app.yml) overrides it per target.
+command:
+  - streamlit
+  - run
+  - streamlit_app.py
+
+env:
+  - name: SERVING_ENDPOINT
+    value: text2sql-agent-dev

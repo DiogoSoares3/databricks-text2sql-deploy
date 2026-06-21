@@ -164,5 +164,15 @@ script-managed on Free Edition). Gate verified live end-to-end (8 questions, 3 j
 secrets `DATABRICKS_HOST` + `DATABRICKS_TOKEN` (repo Settings → Secrets → Actions; `gh` not
 installed). The workflow lives on `databricks-impl`; it activates on PRs once merged to `main`.
 
-**Resume at Phase 7** — Streamlit Databricks App calling `text2sql-agent-<env>`
-(`resources/app.yml`). Apps are confirmed available on Free Edition.
+**Phase 7 complete** (`f467f03`). Streamlit Databricks App (`app/streamlit_app.py` + `app.yaml`
++ `requirements.txt`; bundle `apps` resource in `resources/app.yml`, granted CAN_QUERY on
+`text2sql-agent-<target>`). Chat over the serving endpoint's `/invocations` API (renders answer
++ SQL + chart, decoding the `data:image/png;base64,...` data URL), session-grouped traces, and
+guarded 👍/👎 → `mlflow.log_feedback`. Verified: a chart question over the live dev endpoint
+returns a valid PNG the app decodes; bundle validates on all targets. **The first App create is
+user-gated**: `databricks bundle deploy -t dev`.
+
+**Migration complete (Phases 0–7).** Remaining is operational: the user activates CI (push
+`databricks-impl` / open the PR to `main`) and deploys the App. Known Free-Edition limits
+(documented): serving inference tables + trace capture unsupported (online monitoring is a
+paid-workspace flip); the serving SP rotates per deploy (handled by `grant_serving.py`).

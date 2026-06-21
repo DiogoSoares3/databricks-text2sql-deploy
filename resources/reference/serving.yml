@@ -1,13 +1,13 @@
-# Model Serving endpoint for the text-to-SQL ChatAgent (declarative spec).
+# Model Serving endpoint for the text-to-SQL ChatAgent — REFERENCE / paid-workspace spec.
 #
-# The registered model + @champion alias are produced out-of-band by
-# scripts/log_agent.py (logging needs the api package + MLflow, not the bundle),
-# and scripts/deploy_serving.py performs the first live create/verify. This
-# resource is the bundle-managed declaration CI promotes against once a version
-# exists — `entity_version` is the promotion knob (alias swap → new version here).
-#
-# Auto-capture writes every request/response to <catalog>.default.agent_inference_*,
-# the inference table Lakehouse Monitoring (resources/monitoring.yml) scores.
+# NOT in the deployed bundle (it lives under resources/reference/, outside the
+# `include: resources/*.yml` glob). On Free Edition serving is script-managed
+# (scripts/log_agent.py + deploy_serving.py + grant_serving.py) because the model
+# version is dynamic, the serving service principal rotates per deploy (grants must
+# follow it), and inference tables are unsupported — all imperative concerns the
+# bundle can't express cleanly. On a paid workspace with a stable serving identity,
+# include this file and let the bundle manage the endpoint (set entity_version to
+# the freshly logged version, e.g. via a `--var`).
 
 resources:
   model_serving_endpoints:

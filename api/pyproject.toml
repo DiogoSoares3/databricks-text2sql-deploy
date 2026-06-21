@@ -33,6 +33,11 @@ dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
 ]
+# Offline evaluation gate only (mlflow.genai.evaluate over the curated seed); not
+# needed by the served model, whose pip_requirements are pinned in log_agent.py.
+eval = [
+    "databricks-agents>=0.20",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

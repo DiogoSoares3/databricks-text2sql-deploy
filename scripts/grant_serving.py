@@ -57,20 +57,42 @@ def _discover_principal(w: WorkspaceClient, warehouse_id: str) -> str | None:
         return None
 
 
+def _probe(w: WorkspaceClient, endpoint: str) -> None:
+    """Send one request so the (rotating) serving SP runs a statement and — when
+    it still lacks grants — fails, surfacing its id in query history. Needed in CI:
+    right after a deploy there is no prior failed query to discover from."""
+    try:
+        w.api_client.do("POST", f"/serving-endpoints/{endpoint}/invocations",
+                        body={"messages": [{"role": "user", "content": "ping"}]})
+    except Exception as exc:  # expected before grants exist
+        logger.info("probe to %s failed as expected (used only to surface the SP): %s",
+                    endpoint, str(exc).splitlines()[0][:80])
+
+
 def main() -> int:
     settings = get_settings()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--catalog", default=settings.databricks_catalog)
     parser.add_argument("--principal", default=None,
                         help="Serving SP application id (auto-discovered from history if omitted)")
+    parser.add_argument("--endpoint", default=None,
+                        help="Endpoint to probe when no principal found")
     args = parser.parse_args()
 
     w = WorkspaceClient()
     wid = settings.databricks_warehouse_id
     principal = args.principal or _discover_principal(w, wid)
     if not principal:
-        logger.error("no serving principal found — deploy the endpoint and query it once first, "
-                     "or pass --principal")
+        # Fresh deploy: no failed query to discover from yet. Probe the endpoint
+        # (its SP fails for lack of grants), then re-discover from the new failure.
+        env = args.catalog.removeprefix("text2sql_") or "dev"
+        endpoint = args.endpoint or f"text2sql-agent-{env}"
+        logger.info("no principal in history — probing %s to surface it", endpoint)
+        _probe(w, endpoint)
+        time.sleep(20)
+        principal = _discover_principal(w, wid)
+    if not principal:
+        logger.error("no serving principal found — deploy the endpoint first, or pass --principal")
         return 1
 
     logger.info("granting read access on %s.gold to `%s`", args.catalog, principal)

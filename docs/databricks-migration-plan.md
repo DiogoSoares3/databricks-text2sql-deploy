@@ -134,7 +134,23 @@ models are incompatible** with PydanticAI's OpenAI parser → models reassigned 
 non-reasoning instruct (maverick/gemma/llama-3.3-70b). Verified **full pipeline live**
 against `text2sql_dev`: intent→SQL→execute→chart→answer all correct on a real question.
 
-**Resume at Phase 4 (CHECK-IN POINT)** — package the pydantic_graph agent as an MLflow
-`ChatAgent`, log+register to Unity Catalog, deploy a Model Serving endpoint, set up the
-serving service-principal identity (+ the deferred `api_reader` `SELECT`-on-gold grant).
-Brief the user before starting (Free-Edition serving quota is the first real risk).
+**Phase 4 complete** (`f720c3b`). pydantic_graph agent packaged as an MLflow `ChatAgent`
+(`agent/serving/`), logged with scoped `resources` and registered to
+`text2sql_dev.default.agent` `@champion`; endpoint `text2sql-agent-dev` deployed and
+**live-verified** (returns answer+SQL against gold). MLflow migrated off the self-hosted
+server + MinIO to managed (tracking=`databricks`, registry=`databricks-uc`, path experiment).
+Key Free-Edition findings: the serving service principal **rotates per deploy** and needs an
+explicit least-privilege grant (`scripts/grant_serving.py`: USE CATALOG + BROWSE + USE SCHEMA
++ SELECT on gold, SP auto-discovered from query history); `information_schema` is backed by the
+reserved `system` catalog (ungrantable) so introspection moved to `SHOW TABLES`/`DESCRIBE` over
+the warehouse.
+
+**Phase 5 complete** (`1880785`). Online `schedule_evaluation` deleted → native scheduled
+scorers (`registry.start_monitoring`); offline `evaluate()` kept as the CI gate
+(`evaluate_agent.py` now sets the UC registry uri). Free Edition does **not** support serving
+inference tables, so serving traces are no-ops and the online monitor has nothing to score
+*here* — code-complete, a config flip on the client's paid workspace. Offline gate is functional.
+
+**Resume at Phase 6** — GitHub Actions + DABs CI/CD. **Needs the user**: a GitHub remote (repo
+has none) + repo secrets. The deploy flow must re-run `grant_serving.py` after each serving
+rollout (SP rotates). Then Phase 7 (Streamlit App).

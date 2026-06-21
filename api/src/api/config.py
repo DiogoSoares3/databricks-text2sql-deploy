@@ -81,12 +81,12 @@ class Settings(BaseSettings):
     databricks_catalog: str = "text2sql_dev"
     databricks_token: str | None = None
 
-    mlflow_tracking_uri: str = "http://mlflow:5000"
-    mlflow_s3_endpoint_url: str = "http://minio:9000"
-    mlflow_experiment: str = "text-to-sql-agent"
-    aws_access_key_id: str = "minio"
-    aws_secret_access_key: str = "minio12345"
-    aws_default_region: str = "us-east-1"
+    # Managed MLflow 3 on the Databricks workspace. Tracking is the workspace
+    # ("databricks"); the model registry is Unity Catalog ("databricks-uc"). The
+    # experiment is a workspace path (Databricks has no path-free default).
+    mlflow_tracking_uri: str = "databricks"
+    mlflow_registry_uri: str = "databricks-uc"
+    mlflow_experiment: str = "/Users/REDACTED_EMAIL/text2sql"
 
     history_max_turns: int = 6
 

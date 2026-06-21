@@ -1,5 +1,4 @@
 import logging
-import os
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -12,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from api.agent.registry import register_judges, register_prompts
 from api.agent.runtime import build_runtime
-from api.config import Settings, get_settings
+from api.config import get_settings
 from api.models.error import ErrorResponse
 from api.routers import chat
 
@@ -20,13 +19,6 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 settings = get_settings()
-
-
-def configure_object_store(settings: Settings) -> None:
-    os.environ.setdefault("MLFLOW_S3_ENDPOINT_URL", settings.mlflow_s3_endpoint_url)
-    os.environ.setdefault("AWS_ACCESS_KEY_ID", settings.aws_access_key_id)
-    os.environ.setdefault("AWS_SECRET_ACCESS_KEY", settings.aws_secret_access_key)
-    os.environ.setdefault("AWS_DEFAULT_REGION", settings.aws_default_region)
 
 
 async def _seed_registries() -> None:
@@ -39,8 +31,8 @@ async def _seed_registries() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    configure_object_store(settings)
     mlflow.set_tracking_uri(settings.mlflow_tracking_uri)
+    mlflow.set_registry_uri(settings.mlflow_registry_uri)
     mlflow.set_experiment(settings.mlflow_experiment)
 
     try:

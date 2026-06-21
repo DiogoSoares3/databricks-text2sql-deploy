@@ -21,14 +21,14 @@ variables:
     description: Serverless SQL Warehouse id used for dbt builds and the agent's gold queries.
     default: REDACTED_WAREHOUSE_ID
   llm_endpoint_sql:
-    description: Foundation Model API endpoint for SQL generation and repair.
-    default: databricks-gpt-oss-120b
+    description: Foundation Model API endpoint for SQL generation and repair (non-reasoning instruct).
+    default: databricks-llama-4-maverick
   llm_endpoint_small:
     description: Foundation Model API endpoint for intent classification and answer composition.
     default: databricks-gemma-3-12b
   judge_endpoint:
     description: Foundation Model API endpoint for LLM-as-judge evaluation (kept independent of the SQL endpoint).
-    default: databricks-qwen35-122b-a10b
+    default: databricks-meta-llama-3-3-70b-instruct
 
 targets:
   dev:

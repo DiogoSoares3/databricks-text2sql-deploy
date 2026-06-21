@@ -56,18 +56,25 @@ class SchemaCatalog:
 
 
 async def _introspect(client: DatabricksSqlClient) -> dict[str, list[ColumnInfo]]:
-    sql = f"""
-        SELECT table_name, column_name, data_type
-        FROM {client.catalog}.information_schema.columns
-        WHERE table_schema = '{GOLD_SCHEMA}'
-        ORDER BY table_name, ordinal_position
-    """
-    rows = await client.fetch(sql)
+    """List the gold tables + columns over the SQL warehouse (``SHOW TABLES`` +
+    ``DESCRIBE``). This path needs only ``USE CATALOG``/``USE SCHEMA``/``SELECT``
+    on ``gold`` — the grants the serving identity holds. We avoid both the SQL
+    ``information_schema`` (backed by the reserved ``system`` catalog) and the UC
+    REST API (the model-serving token is resource-scoped and lacks catalog browse)."""
+    table_rows = await client.fetch(f"SHOW TABLES IN {client.catalog}.{GOLD_SCHEMA}")
     out: dict[str, list[ColumnInfo]] = {}
-    for row in rows:
-        out.setdefault(row["table_name"], []).append(
-            ColumnInfo(name=row["column_name"], data_type=row["data_type"])
-        )
+    for tr in table_rows:
+        name = str(tr.get("tableName") or "")
+        if not name or tr.get("isTemporary"):
+            continue
+        described = await client.fetch(f"DESCRIBE TABLE {client.catalog}.{GOLD_SCHEMA}.{name}")
+        cols: list[ColumnInfo] = []
+        for d in described:
+            col = str(d.get("col_name") or "").strip()
+            if not col or col.startswith("#"):  # partition/metadata section — stop
+                break
+            cols.append(ColumnInfo(name=col, data_type=str(d.get("data_type") or "")))
+        out[name] = cols
     return out
 
 

@@ -65,22 +65,22 @@ def test_as_prompt_context_renders_tables_and_columns() -> None:
 
 
 class _FakeClient:
-    """Minimal DatabricksSqlClient stand-in: only ``catalog`` + ``fetch()`` are used."""
+    """DatabricksSqlClient stand-in: ``fetch`` answers SHOW TABLES / DESCRIBE."""
 
     catalog = "text2sql_dev"
 
-    def __init__(self, rows: list[dict]) -> None:
-        self._rows = rows
+    def __init__(self, columns: dict[str, list[tuple[str, str]]]) -> None:
+        self._columns = columns
 
-    async def fetch(self, _sql: str) -> list[dict]:
-        return self._rows
+    async def fetch(self, sql: str) -> list[dict]:
+        if sql.strip().upper().startswith("SHOW TABLES"):
+            return [{"tableName": name, "isTemporary": False} for name in self._columns]
+        table = sql.split(".")[-1].strip()
+        return [{"col_name": c, "data_type": t} for c, t in self._columns[table]]
 
 
 async def test_build_schema_catalog_merges_introspection_with_dbt(tmp_path: Path) -> None:
-    rows = [
-        {"table_name": "gold_matricula", "column_name": "ano", "data_type": "integer"},
-        {"table_name": "gold_matricula", "column_name": "total", "data_type": "bigint"},
-    ]
+    columns = {"gold_matricula": [("ano", "integer"), ("total", "bigint")]}
     manifest = {
         "nodes": {
             "model.p.gold_matricula": {
@@ -95,7 +95,7 @@ async def test_build_schema_catalog_merges_introspection_with_dbt(tmp_path: Path
     path = tmp_path / "manifest.json"
     path.write_text(json.dumps(manifest))
 
-    catalog = await build_schema_catalog(_FakeClient(rows), str(path))
+    catalog = await build_schema_catalog(_FakeClient(columns), str(path))
 
     assert len(catalog.tables) == 1
     table = catalog.tables[0]

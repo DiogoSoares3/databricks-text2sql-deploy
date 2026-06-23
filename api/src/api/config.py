@@ -73,20 +73,22 @@ class JudgeSettings(BaseSettings):
 
 
 class Settings(BaseSettings):
-    # Databricks SQL Warehouse the agent reads gold from. Token optional: the SDK
+    # Databricks SQL Warehouse the agent reads gold from. Required via env — no
+    # default, so no workspace identifier is hardcoded. Token optional: the SDK
     # resolves unified auth (CLI OAuth locally, the service-principal identity when
     # the agent runs as a served model) when it is unset.
-    databricks_host: str = "https://REDACTED_DATABRICKS_HOST"
-    databricks_warehouse_id: str = "REDACTED_WAREHOUSE_ID"
+    databricks_host: str
+    databricks_warehouse_id: str
     databricks_catalog: str = "text2sql_dev"
     databricks_token: str | None = None
 
     # Managed MLflow 3 on the Databricks workspace. Tracking is the workspace
     # ("databricks"); the model registry is Unity Catalog ("databricks-uc"). The
-    # experiment is a workspace path (Databricks has no path-free default).
+    # experiment is a workspace path (Databricks has no path-free default) —
+    # required via env so no personal workspace path is hardcoded.
     mlflow_tracking_uri: str = "databricks"
     mlflow_registry_uri: str = "databricks-uc"
-    mlflow_experiment: str = "/Users/REDACTED_EMAIL/text2sql"
+    mlflow_experiment: str
 
     history_max_turns: int = 6
 

@@ -20,6 +20,10 @@ on:
 env:
   DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
   DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+  # Not secrets (warehouse ID / experiment path), but required — no default in
+  # api/src/api/config.py. Set as repo Variables (Settings > Variables).
+  DATABRICKS_WAREHOUSE_ID: ${{ vars.DATABRICKS_WAREHOUSE_ID }}
+  MLFLOW_EXPERIMENT: ${{ vars.MLFLOW_EXPERIMENT }}
   # Non-reasoning instruct models (see config.py); endpoint names, not secrets.
   LLM_ENABLED: "true"
   LLM_ENDPOINT_SQL: databricks-llama-4-maverick

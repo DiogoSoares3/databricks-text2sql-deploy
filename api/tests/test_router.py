@@ -14,6 +14,9 @@ from api.routers import chat
 def _settings() -> Settings:
     return Settings(
         _env_file=None,
+        databricks_host="https://test.cloud.databricks.com",
+        databricks_warehouse_id="test-warehouse",
+        mlflow_experiment="/Shared/test",
         use_mock_agent=True,
         input_guards_enabled=True,
     )

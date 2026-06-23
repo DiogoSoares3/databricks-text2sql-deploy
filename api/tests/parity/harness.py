@@ -33,6 +33,9 @@ EMPTY_CATALOG = SchemaCatalog()
 
 def make_settings(**overrides: Any) -> Settings:
     base = {
+        "databricks_host": "https://test.cloud.databricks.com",
+        "databricks_warehouse_id": "test-warehouse",
+        "mlflow_experiment": "/Shared/test",
         "llm": {"enabled": True},
         "max_repair_attempts": 2,
     }

@@ -14,8 +14,9 @@ from api.routers import chat
 def _settings() -> Settings:
     return Settings(
         _env_file=None,
-        database_url="postgresql://x",
-        api_reader_dsn="postgresql://api_reader@db/gold",
+        databricks_host="https://test.cloud.databricks.com",
+        databricks_warehouse_id="test-warehouse",
+        mlflow_experiment="/Shared/test",
         use_mock_agent=True,
         input_guards_enabled=True,
     )

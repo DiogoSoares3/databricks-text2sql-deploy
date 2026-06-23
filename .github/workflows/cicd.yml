@@ -1,0 +1,117 @@
+name: cicd
+
+# Full dev/hml/prod promotion for the Databricks text-to-SQL agent.
+#   PR -> main        : quality + bundle validate + HARD offline eval gate
+#   push <branch>     : deploy dev   (auto-approve)
+#   push main         : dbt build/test + deploy hml
+#   push tag v*       : deploy prod
+# Auth is env-based so it works with either a PAT (DATABRICKS_TOKEN) or a service
+# principal (DATABRICKS_CLIENT_ID/SECRET) — set whichever you provisioned as repo
+# secrets; the Databricks CLI auto-detects it. Serving is script-managed and the
+# serving principal rotates per deploy, so grant_serving runs after every deploy.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+
+env:
+  DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+  DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+  # Not secrets (warehouse ID / experiment path), but required — no default in
+  # api/src/api/config.py. Set as repo Variables (Settings > Variables).
+  DATABRICKS_WAREHOUSE_ID: ${{ vars.DATABRICKS_WAREHOUSE_ID }}
+  MLFLOW_EXPERIMENT: ${{ vars.MLFLOW_EXPERIMENT }}
+  # Non-reasoning instruct models (see config.py); endpoint names, not secrets.
+  LLM_ENABLED: "true"
+  LLM_ENDPOINT_SQL: databricks-llama-4-maverick
+  LLM_ENDPOINT_SMALL: databricks-gemma-3-12b
+  JUDGE_LLM_ENDPOINT: databricks-meta-llama-3-3-70b-instruct
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install the Databricks CLI
+        run: curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sudo sh
+      - name: Lint, type-check, test
+        working-directory: api
+        run: |
+          uv sync --dev
+          uv run ruff check src/ tests/
+          uv run ty check src/
+          uv run pytest -q
+      - name: Validate the bundle (all targets)
+        run: |
+          for t in dev hml prod; do databricks bundle validate -t $t; done
+
+  eval-gate:
+    # Hard merge gate: re-run the agent over the curated dataset and block on a
+    # judge pass_rate regression. Runs only on PRs (it costs LLM calls).
+    if: github.event_name == 'pull_request'
+    needs: quality
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_CATALOG: text2sql_dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Offline eval gate (re-run the agent over the curated seed, judge, block on regression)
+        working-directory: api
+        run: |
+          uv sync --group eval
+          uv run python ../scripts/evaluate_agent.py --min-pass-rate 0.6
+
+  deploy-dev:
+    if: github.event_name == 'push' && github.ref_type == 'branch' && github.ref != 'refs/heads/main'
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sudo sh
+      - run: cd api && uv sync
+      - uses: ./.github/actions/deploy-agent
+        with:
+          target: dev
+          catalog: text2sql_dev
+          auto-approve: "true"
+
+  deploy-hml:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sudo sh
+      - name: dbt build + test (hml)
+        working-directory: elt
+        env:
+          DBT_CATALOG: text2sql_hml
+        run: |
+          uv sync
+          uv run dbt build --project-dir dbt_es --profiles-dir dbt_es
+      - run: cd api && uv sync
+      - uses: ./.github/actions/deploy-agent
+        with:
+          target: hml
+          catalog: text2sql_hml
+
+  deploy-prod:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sudo sh
+      - run: cd api && uv sync
+      - uses: ./.github/actions/deploy-agent
+        with:
+          target: prod
+          catalog: text2sql_prod

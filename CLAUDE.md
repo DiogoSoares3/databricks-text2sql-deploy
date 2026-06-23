@@ -4,6 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Behavioral guidelines to reduce common LLM coding mistakes. Each sub-project has its own `CLAUDE.md` with domain-specific conventions — read it before working in that directory.
 
+## ⚠️ Active Refactor: Databricks Migration (`databricks-impl` branch)
+
+This project is being migrated from the self-hosted stack described below (FastAPI +
+Postgres + self-hosted MLflow AI Gateway + Docker Compose) into a **Databricks-native**
+solution deployed via **Databricks Asset Bundles**, built on Free Edition as a learning
+lab but parameterized for a client's paid workspace. **Read `docs/databricks-migration-plan.md`
+before doing migration work** — it holds the locked decisions, component mapping, and the
+phased plan (currently: planning complete, resume at Phase 0). The sections below still
+describe the *current* (pre-migration) implementation and remain accurate until each phase
+lands. Commits on this branch use **no `Co-Authored-By` trailer**.
+
 ## Mono Repo Structure
 
 | Directory    | Purpose                                      |

@@ -1,0 +1,21 @@
+# Medallion schemas, managed by the bundle (one set per target under ${var.catalog}).
+# The catalog itself is bootstrapped once outside the bundle (Free Edition Default
+# Storage; DABs does not manage catalogs as a resource). dbt writes bronze/silver/gold
+# here; the agent reads only `gold`.
+
+resources:
+  schemas:
+    bronze:
+      catalog_name: ${var.catalog}
+      name: bronze
+      comment: Raw ingested data, typed as-is (medallion bronze). dbt build dependency only.
+
+    silver:
+      catalog_name: ${var.catalog}
+      name: silver
+      comment: Cleaned and typed data (medallion silver). dbt build dependency only.
+
+    gold:
+      catalog_name: ${var.catalog}
+      name: gold
+      comment: Business-level views (medallion gold). The only layer the agent queries.

@@ -1,9 +1,10 @@
-"""PydanticAI model client pointed at the MLflow AI Gateway.
+"""PydanticAI model client pointed at Databricks Model Serving (Foundation Model APIs).
 
-The gateway abstracts the upstream provider: switching provider/model is a
-gateway change (UI endpoint), never a code change. Nodes call
-``llm.run(endpoint, system=, user=, output_type=)`` and treat the gateway
-endpoint name as the only knob.
+Serving abstracts the upstream provider: switching model is a serving-endpoint
+change, never a code change. Nodes call
+``llm.run(endpoint, system=, user=, output_type=)`` and treat the Databricks
+serving-endpoint name as the only knob. The endpoint speaks the OpenAI-compatible
+API at ``{host}/serving-endpoints``.
 
 PydanticAI validates the reply against ``output_type`` (retrying on schema
 violations), so callers get a typed object instead of a raw string. The system
@@ -37,6 +38,7 @@ from pyresilience import (
 )
 
 from api.config import Settings
+from api.services.databricks_auth import resolve_token, serving_base_url
 
 logger = logging.getLogger(__name__)
 
@@ -69,10 +71,10 @@ class LLMClient:
 
     def _model(self, endpoint: str) -> OpenAIChatModel:
         if self._provider is None:
-            base_url = f"{self.settings.mlflow_gateway_uri.rstrip('/')}/v1"
+            s = self.settings
             self._provider = OpenAIProvider(
-                base_url=base_url,
-                api_key=self.settings.gateway_api_key or "unused",
+                base_url=serving_base_url(s.databricks_host),
+                api_key=resolve_token(s.databricks_host, s.databricks_token),
             )
         return OpenAIChatModel(endpoint, provider=self._provider)
 

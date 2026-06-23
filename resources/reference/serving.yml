@@ -1,0 +1,33 @@
+# Model Serving endpoint for the text-to-SQL ChatAgent — REFERENCE / paid-workspace spec.
+#
+# NOT in the deployed bundle (it lives under resources/reference/, outside the
+# `include: resources/*.yml` glob). On Free Edition serving is script-managed
+# (scripts/log_agent.py + deploy_serving.py + grant_serving.py) because the model
+# version is dynamic, the serving service principal rotates per deploy (grants must
+# follow it), and inference tables are unsupported — all imperative concerns the
+# bundle can't express cleanly. On a paid workspace with a stable serving identity,
+# include this file and let the bundle manage the endpoint (set entity_version to
+# the freshly logged version, e.g. via a `--var`).
+
+resources:
+  model_serving_endpoints:
+    text2sql_agent:
+      name: text2sql-agent-${bundle.target}
+      config:
+        served_entities:
+          - entity_name: ${var.catalog}.default.agent
+            entity_version: "1"
+            scale_to_zero_enabled: true
+            workload_size: Small
+            environment_vars:
+              LLM_ENABLED: "true"
+              DATABRICKS_CATALOG: ${var.catalog}
+              DATABRICKS_WAREHOUSE_ID: ${var.warehouse_id}
+              LLM_ENDPOINT_SQL: ${var.llm_endpoint_sql}
+              LLM_ENDPOINT_SMALL: ${var.llm_endpoint_small}
+              MLFLOW_EXPERIMENT: /Users/${workspace.current_user.userName}/text2sql
+        auto_capture_config:
+          catalog_name: ${var.catalog}
+          schema_name: default
+          table_name_prefix: agent_inference
+          enabled: true

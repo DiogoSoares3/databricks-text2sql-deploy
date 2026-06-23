@@ -22,10 +22,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import os
 import subprocess
 import threading
+from pathlib import Path
 from typing import Any
 
 import mlflow
@@ -101,15 +103,29 @@ async def _run_turn(agent: CompiledAgent, question: str, history: Any) -> dict[s
     return out
 
 
+_SEED = os.path.join(os.path.dirname(__file__), "eval_seed.json")
+
+
+def _load_seed(path: str) -> list[dict[str, Any]]:
+    """Curated questions → evaluate() records. Passed directly as ``data`` (no UC
+    dataset), so the gate runs on a plain CI runner — mlflow.genai UC datasets need
+    Spark/Databricks-Connect compute, which a runner doesn't have."""
+    rows = json.loads(Path(path).read_text())
+    return [{"inputs": {"question": r["question"], "history": r.get("history", [])}} for r in rows]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", default="text-to-sql-eval", help="Evaluation Dataset name")
+    parser.add_argument("--seed", default=_SEED, help="Curated questions JSON (the eval set)")
+    parser.add_argument("--min-pass-rate", type=float, default=None,
+                        help="CI gate: exit non-zero if any judge's pass_rate is below this")
     args = parser.parse_args()
 
     settings = get_settings()
     mlflow.set_tracking_uri(settings.mlflow_tracking_uri)
+    mlflow.set_registry_uri(settings.mlflow_registry_uri)
     mlflow.set_experiment(settings.mlflow_experiment)
-    mlflow.pydantic_ai.autolog() 
+    mlflow.pydantic_ai.autolog()
 
     if not settings.llm.enabled:
         logger.error("LLM_ENABLED is false — the agent would return canned text. Aborting.")
@@ -125,16 +141,11 @@ def main() -> int:
     def predict_fn(question: str, history: Any = None) -> dict[str, Any]:
         return asyncio.run_coroutine_threadsafe(_run_turn(agent, question, history), loop).result()
 
-    try:
-        dataset = mlflow.genai.get_dataset(name=args.dataset)
-    except Exception:
-        logger.error("dataset %s not found — build it first with build_dataset.py", args.dataset)
-        loop.call_soon_threadsafe(loop.stop)
-        return 1
-    logger.info("loaded dataset %s (%d records)", args.dataset, len(dataset.to_df()))
+    records = _load_seed(args.seed)
+    logger.info("loaded %d eval records from %s", len(records), args.seed)
 
     result = mlflow.genai.evaluate(
-        data=dataset,
+        data=records,
         predict_fn=predict_fn,
         scorers=make_judge_scorers(settings),
     )
@@ -155,10 +166,8 @@ def main() -> int:
         "llm_temperature": settings.llm.temperature,
         "judge_temperature": settings.judge.temperature,
         "judge_pass_threshold": settings.judge.pass_threshold,
-        "dataset": args.dataset,
-        # Pin the exact dataset version so an A/B comparison is provably over
-        # identical inputs — rebuilding the dataset between runs would invalidate it.
-        "dataset_id": getattr(dataset, "dataset_id", "unknown"),
+        "seed": os.path.basename(args.seed),
+        "eval_records": len(records),
     }
 
     # Agent prompts follow the A/B alias; judge prompts pin to production (the
@@ -177,6 +186,18 @@ def main() -> int:
         client.set_tag(result.run_id, key, str(value))
     logger.info("evaluation run %s complete — metrics: %s", result.run_id, result.metrics)
     loop.call_soon_threadsafe(loop.stop)
+
+    if args.min_pass_rate is not None:
+        rates = {k: v for k, v in result.metrics.items() if "pass_rate" in k}
+        if not rates:
+            logger.error("no pass_rate metrics produced — cannot enforce the gate")
+            return 1
+        failing = {k: v for k, v in rates.items() if v < args.min_pass_rate}
+        logger.info("pass_rate gate (min=%.2f): %s", args.min_pass_rate, rates)
+        if failing:
+            logger.error("EVAL GATE FAILED — below %.2f: %s", args.min_pass_rate, failing)
+            return 1
+        logger.info("EVAL GATE PASSED")
     return 0
 
 

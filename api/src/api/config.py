@@ -17,8 +17,11 @@ class LLMSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="LLM_", env_file=".env", extra="ignore")
 
     enabled: bool = False
-    endpoint_sql: str = "sql-llm-openai"
-    endpoint_small: str = "small-llm-openai"
+    # Databricks Foundation Model API serving-endpoint names. Must be NON-reasoning
+    # instruct models: reasoning models (gpt-oss, qwen35) return structured `content`
+    # arrays that PydanticAI's OpenAI client rejects.
+    endpoint_sql: str = "databricks-llama-4-maverick"
+    endpoint_small: str = "databricks-gemma-3-12b"
     # Blank omits temperature entirely — reasoning models reject any non-default value.
     temperature: float | None = None
 
@@ -53,8 +56,8 @@ class JudgeSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="JUDGE_", env_file=".env", extra="ignore")
 
     # Empty endpoint disables judge scoring entirely (agent runs unchanged, unscored).
+    # When set, this is a Databricks serving-endpoint name (e.g. databricks-qwen35-122b-a10b).
     llm_endpoint: str = ""
-    gateway_uri: str = "http://mlflow:5000/gateway/mlflow"
     sample_rate: float = 1.0
     temperature: float | None = None
     pass_threshold: int = 3
@@ -70,26 +73,27 @@ class JudgeSettings(BaseSettings):
 
 
 class Settings(BaseSettings):
-    database_url: str
-    api_reader_dsn: str
+    # Databricks SQL Warehouse the agent reads gold from. Required via env — no
+    # default, so no workspace identifier is hardcoded. Token optional: the SDK
+    # resolves unified auth (CLI OAuth locally, the service-principal identity when
+    # the agent runs as a served model) when it is unset.
+    databricks_host: str
+    databricks_warehouse_id: str
+    databricks_catalog: str = "text2sql_dev"
+    databricks_token: str | None = None
 
-    mlflow_tracking_uri: str = "http://mlflow:5000"
-    mlflow_gateway_uri: str = "http://mlflow:5000/gateway/mlflow"
-    mlflow_s3_endpoint_url: str = "http://minio:9000"
-    mlflow_experiment: str = "text-to-sql-agent"
-    aws_access_key_id: str = "minio"
-    aws_secret_access_key: str = "minio12345"
-    aws_default_region: str = "us-east-1"
-
-    # Auth to the gateway, not the upstream provider — the provider key lives in
-    # the gateway's UI connection, so this is unset in the local setup.
-    gateway_api_key: str | None = None
+    # Managed MLflow 3 on the Databricks workspace. Tracking is the workspace
+    # ("databricks"); the model registry is Unity Catalog ("databricks-uc"). The
+    # experiment is a workspace path (Databricks has no path-free default) —
+    # required via env so no personal workspace path is hardcoded.
+    mlflow_tracking_uri: str = "databricks"
+    mlflow_registry_uri: str = "databricks-uc"
+    mlflow_experiment: str
 
     history_max_turns: int = 6
 
     max_repair_attempts: int = 2
     schema_refresh_seconds: int = 600
-    sql_statement_timeout_ms: int = 10_000
     dbt_manifest_path: str = "/dbt-manifest/manifest.json"
     sql_default_limit: int = SQL_DEFAULT_LIMIT
 
@@ -98,11 +102,6 @@ class Settings(BaseSettings):
     use_mock_agent: bool = False
 
     input_guards_enabled: bool = True
-
-    # EXPLAIN gate: reject plans whose estimated cost (in planner units) exceeds
-    # the ceiling, blocking full-scan/cartesian DoS before any rows are read.
-    explain_gate_enabled: bool = True
-    max_query_cost: float = 50_000_000.0
 
     app_env: str = "development"
     app_version: str = "0.1.0"
@@ -116,4 +115,6 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()  # ty: ignore[missing-argument]  # required fields come from env at runtime
+    # Required fields are sourced from the environment/.env at runtime by
+    # pydantic-settings — the static checker can't see that.
+    return Settings()  # ty: ignore[missing-argument]

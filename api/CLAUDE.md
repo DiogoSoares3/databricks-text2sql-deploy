@@ -2,11 +2,17 @@
 
 Guidelines for the API project: FastAPI service that translates natural language to SQL and queries the gold layer.
 
+> **Migration in progress (`databricks-impl`):** this agent is being repackaged as an
+> MLflow `ChatAgent` on Databricks Model Serving — `LLMClient` → Foundation Model APIs,
+> asyncpg → SQL Warehouse (Statement Execution API), `sql_guard` → `databricks` dialect,
+> online judging → Lakehouse Monitoring. The pydantic_graph engine is kept. See
+> `docs/databricks-migration-plan.md` for the full mapping and phase plan.
+
 ## Stack
 
 - Python managed with `uv`. Start locally: `uv run uvicorn api.main:app --reload --port 8000`.
 - FastAPI with Pydantic v2 for request/response validation.
-- Async PostgreSQL access via `asyncpg`, connecting as the read-only `api_reader` role.
+- Gold-layer access via the Databricks SQL **Statement Execution API** (`services/databricks_sql.py`, async-wrapped), against a serverless SQL Warehouse in the per-env Unity Catalog. Read-only is enforced by `sql_guard` + the serving identity's UC grants (`SELECT` on `gold`).
 - Configuration via `pydantic-settings` reading from environment variables.
 - pydantic_graph (`GraphBuilder`) for agent orchestration; PydanticAI for typed LLM structured outputs; `mlflow.pydantic_ai.autolog()` for tracing.
 - LLM calls go through the MLflow AI Gateway (OpenAI-compatible base URL).

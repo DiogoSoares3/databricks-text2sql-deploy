@@ -1,0 +1,42 @@
+name: Deploy agent
+description: >-
+  Deploy the bundle infra for a target, then (re)log + serve + grant the agent.
+  Serving is script-managed (dynamic version, rotating SP, no inference table on
+  Free Edition) — see resources/reference/serving.yml.
+
+inputs:
+  target:
+    description: Bundle target (dev/hml/prod)
+    required: true
+  catalog:
+    description: Unity Catalog for this env (text2sql_{dev,hml,prod})
+    required: true
+  auto-approve:
+    description: Pass --auto-approve to bundle deploy (dev/CI-dev only)
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Deploy bundle infra (catalogs/schemas)
+      shell: bash
+      run: |
+        approve=""
+        [ "${{ inputs.auto-approve }}" = "true" ] && approve="--auto-approve"
+        databricks bundle deploy -t ${{ inputs.target }} $approve
+
+    - name: Log + register the agent (@champion)
+      shell: bash
+      working-directory: api
+      run: uv run python ../scripts/log_agent.py --catalog ${{ inputs.catalog }}
+
+    - name: Deploy the serving endpoint
+      shell: bash
+      working-directory: api
+      run: uv run python ../scripts/deploy_serving.py --catalog ${{ inputs.catalog }} --wait
+
+    - name: Grant the serving principal read access on gold
+      shell: bash
+      working-directory: api
+      run: uv run python ../scripts/grant_serving.py --catalog ${{ inputs.catalog }}

@@ -1,0 +1,10 @@
+[
+  {"question": "Quantas escolas existem no total?"},
+  {"question": "Quais os 5 municípios com mais matrículas?"},
+  {"question": "Qual a taxa de aprovação média por ano?"},
+  {"question": "Quantas escolas há em cada município?"},
+  {"question": "Qual o total de despesas empenhadas por ano?"},
+  {"question": "Quais escolas têm a maior taxa de reprovação?"},
+  {"question": "Quantas matrículas houve no ensino fundamental?"},
+  {"question": "Qual a localização (urbana ou rural) com mais escolas?"}
+]

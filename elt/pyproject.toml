@@ -4,14 +4,9 @@ version = "0.1.0"
 description = "ELT pipeline: raw CSV loading + dbt transforms for Espírito Santo data"
 requires-python = ">=3.11"
 dependencies = [
-    "dbt-postgres>=1.8,<2.0",
-    "psycopg2-binary>=2.9",
-    "pandas>=2.2",
-    "polars>=1.0",
-    "pyarrow>=8.0",
+    "dbt-databricks>=1.8,<2.0",
+    "databricks-sdk>=0.30",
     "python-dotenv>=1.0",
-    "sqlalchemy>=2.0.49",
-    "sqlalchemy>=2.0.49",
 ]
 
 [build-system]

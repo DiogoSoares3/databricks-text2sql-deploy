@@ -1,11 +1,30 @@
+"""Load raw CSVs into the bronze layer of a Unity Catalog medallion.
 
-import os
+Mirrors the medallion contract: each CSV becomes a bronze Delta table with the
+source columns as-is (all strings — silver does the typing), plus `_source_file`
+and `_loaded_at`. Files are staged to a UC Volume and ingested with `read_files`
+on the serverless SQL Warehouse; large files are sampled (header + first N rows)
+to stay within Free-Edition limits.
+
+Auth comes from the Databricks SDK's unified resolution (the CLI's OAuth session
+or DATABRICKS_HOST/DATABRICKS_TOKEN). Idempotent: CREATE OR REPLACE per table.
+
+Env:
+  DBT_CATALOG               target catalog (default text2sql_dev)
+  DATABRICKS_WAREHOUSE_ID   serverless SQL Warehouse id (default the dev warehouse)
+  SAMPLE_MAX_ROWS           row cap applied to files above SAMPLE_THRESHOLD_MB (default 100000)
+  SAMPLE_THRESHOLD_MB       only files larger than this are sampled (default 100)
+"""
+
+from __future__ import annotations
+
+import io
 import logging
-from datetime import datetime, timezone
+import os
 from pathlib import Path
 
-import polars as pl
-from sqlalchemy import create_engine, text
+from databricks.sdk import WorkspaceClient
+from databricks.sdk.service.sql import StatementState
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -15,70 +34,82 @@ logger = logging.getLogger(__name__)
 
 RAW_DATA_DIR = Path(__file__).parent.parent / "data" / "raw"
 
+CATALOG = os.environ.get("DBT_CATALOG", "text2sql_dev")
+WAREHOUSE_ID = os.environ.get("DATABRICKS_WAREHOUSE_ID", "REDACTED_WAREHOUSE_ID")
+BRONZE_SCHEMA = "bronze"
+VOLUME = "raw"
+SAMPLE_MAX_ROWS = int(os.environ.get("SAMPLE_MAX_ROWS", "100000"))
+SAMPLE_THRESHOLD_BYTES = int(os.environ.get("SAMPLE_THRESHOLD_MB", "100")) * 1024 * 1024
 
-def load_csv_to_bronze(csv_path: Path, table_name: str, database_url: str) -> None:
-    logger.info("Lendo %s...", csv_path.name)
-    df = pl.read_csv(
-        csv_path,
-        separator=';',
-        encoding='utf-8-sig',
-        ignore_errors=True,
-        infer_schema_length=0,
+VOLUME_ROOT = f"/Volumes/{CATALOG}/{BRONZE_SCHEMA}/{VOLUME}"
+
+
+def _run_sql(w: WorkspaceClient, statement: str) -> None:
+    resp = w.statement_execution.execute_statement(
+        statement=statement, warehouse_id=WAREHOUSE_ID, wait_timeout="50s"
     )
-    logger.info("  → %s linhas | %d colunas", f"{len(df):,}", df.width)
+    state = resp.status.state if resp.status else None
+    if state != StatementState.SUCCEEDED:
+        detail = resp.status.error.message if resp.status and resp.status.error else state
+        raise RuntimeError(f"statement failed ({state}): {detail}")
 
-    df = df.with_columns(
-        pl.lit(csv_path.name).alias("_source_file"),
-        pl.lit(datetime.now(timezone.utc)).alias("_loaded_at"),
-    )
 
-    engine = create_engine(database_url)
-    try:
-        with engine.begin() as conn:
-            conn.execute(text("CREATE SCHEMA IF NOT EXISTS bronze"))
+def _staged_bytes(csv_path: Path) -> bytes:
+    """Full file bytes, or a byte-exact sample (header + first N rows) for large files."""
+    if csv_path.stat().st_size <= SAMPLE_THRESHOLD_BYTES:
+        return csv_path.read_bytes()
+    logger.info("  amostrando %s (> %d MB) para %s linhas",
+                csv_path.name, SAMPLE_THRESHOLD_BYTES // (1024 * 1024), f"{SAMPLE_MAX_ROWS:,}")
+    lines: list[bytes] = []
+    with csv_path.open("rb") as fh:
+        for i, line in enumerate(fh):
+            if i > SAMPLE_MAX_ROWS:  # 1 header + SAMPLE_MAX_ROWS data rows
+                break
+            lines.append(line)
+    return b"".join(lines)
 
-            df.write_database(
-                table_name=f"bronze.{table_name}",
-                connection=conn,
-                if_table_exists='replace',
-            )
 
-        logger.info("  ✅ bronze.%s carregada! (%s linhas)", table_name, f"{len(df):,}")
-    except Exception:
-        logger.exception("Falha ao carregar %s em bronze.%s", csv_path.name, table_name)
-        raise
-    finally:
-        engine.dispose()
+def load_csv_to_bronze(w: WorkspaceClient, csv_path: Path, table_name: str) -> None:
+    target = f"{VOLUME_ROOT}/{csv_path.name}"
+    logger.info("Carregando %s → %s.%s.%s", csv_path.name, CATALOG, BRONZE_SCHEMA, table_name)
+
+    w.files.upload(target, io.BytesIO(_staged_bytes(csv_path)), overwrite=True)
+
+    _run_sql(w, (
+        f"CREATE OR REPLACE TABLE {CATALOG}.{BRONZE_SCHEMA}.{table_name} AS "
+        f"SELECT *, '{csv_path.name}' AS _source_file, current_timestamp() AS _loaded_at "
+        f"FROM read_files('{target}', format => 'csv', sep => ';', header => true, "
+        f"inferColumnTypes => false, encoding => 'UTF-8')"
+    ))
 
 
 def main() -> None:
-    database_url = os.environ["DATABASE_URL"]
-    logger.info("Iniciando carga de %s", RAW_DATA_DIR)
-
-    csv_files = list(RAW_DATA_DIR.glob("*.csv"))
+    csv_files = sorted(RAW_DATA_DIR.glob("*.csv"))
     if not csv_files:
         logger.warning("Nenhum CSV encontrado em %s", RAW_DATA_DIR)
         return
 
-    for csv_path in csv_files:
-        table_name = csv_path.stem.lower().replace("-", "_") 
-        logger.info("Carregando %s → bronze.%s", csv_path.name, table_name)
-        load_csv_to_bronze(csv_path, table_name, database_url)
+    w = WorkspaceClient()
+    logger.info("Catálogo %s | warehouse %s", CATALOG, WAREHOUSE_ID)
+    _run_sql(w, f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{BRONZE_SCHEMA}")
+    _run_sql(w, f"CREATE VOLUME IF NOT EXISTS {CATALOG}.{BRONZE_SCHEMA}.{VOLUME}")
 
-    engine = create_engine(database_url)
+    for csv_path in csv_files:
+        table_name = csv_path.stem.lower().replace("-", "_")
+        load_csv_to_bronze(w, csv_path, table_name)
+
     logger.info("=== VERIFICAÇÃO FINAL ===")
-    with engine.connect() as conn:
-        for csv_path in csv_files:
-            table_name = csv_path.stem.lower().replace("-", "_")  
-            count = conn.execute(
-                text(f"SELECT COUNT(*) FROM bronze.{table_name}")
-            ).fetchone()[0]
-            logger.info("  bronze.%s: %s linhas", table_name, f"{count:,}")
-    engine.dispose()
+    for csv_path in csv_files:
+        table_name = csv_path.stem.lower().replace("-", "_")
+        resp = w.statement_execution.execute_statement(
+            statement=f"SELECT count(*) FROM {CATALOG}.{BRONZE_SCHEMA}.{table_name}",
+            warehouse_id=WAREHOUSE_ID, wait_timeout="50s",
+        )
+        count = resp.result.data_array[0][0] if resp.result and resp.result.data_array else "?"
+        logger.info("  %s.%s: %s linhas", BRONZE_SCHEMA, table_name, count)
 
     logger.info("✅ Ingestão bronze concluída!")
 
 
 if __name__ == "__main__":
     main()
-

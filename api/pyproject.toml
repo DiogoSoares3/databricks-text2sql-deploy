@@ -8,7 +8,7 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
-    "asyncpg>=0.29",
+    "databricks-sdk>=0.30",
     "httpx>=0.27",
     "python-dotenv>=1.0",
     "matplotlib>=3.9",
@@ -32,6 +32,11 @@ dev = [
     "ty>=0.0.40",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
+]
+# Offline evaluation gate only (mlflow.genai.evaluate over the curated seed); not
+# needed by the served model, whose pip_requirements are pinned in log_agent.py.
+eval = [
+    "databricks-agents>=0.20",
 ]
 
 [tool.pytest.ini_options]

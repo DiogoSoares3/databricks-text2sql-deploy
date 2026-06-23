@@ -44,7 +44,7 @@ def guard(raw_sql: str, default_limit: int = SQL_DEFAULT_LIMIT) -> GuardResult:
     errors: list[str] = []
 
     try:
-        statements = sqlglot.parse(raw_sql, dialect="postgres")
+        statements = sqlglot.parse(raw_sql, dialect="databricks")
     except sqlglot.errors.ParseError as exc:
         return GuardResult(sql=raw_sql, errors=(f"sql parse error: {exc}",))
 
@@ -72,7 +72,7 @@ def guard(raw_sql: str, default_limit: int = SQL_DEFAULT_LIMIT) -> GuardResult:
         schema = table.args.get("db") or table.args.get("catalog")
         schema_name = schema.name if schema else None
         if schema_name != GOLD_SCHEMA:
-            table_sql = table.sql(dialect="postgres")
+            table_sql = table.sql(dialect="databricks")
             errors.append(f"table `{table_sql}` must be qualified with `{GOLD_SCHEMA}.`")
 
     if errors:
@@ -81,4 +81,4 @@ def guard(raw_sql: str, default_limit: int = SQL_DEFAULT_LIMIT) -> GuardResult:
     if not tree.args.get("limit"):
         tree = tree.limit(default_limit)
 
-    return GuardResult(sql=tree.sql(dialect="postgres"), errors=())
+    return GuardResult(sql=tree.sql(dialect="databricks"), errors=())

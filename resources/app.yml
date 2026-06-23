@@ -1,0 +1,25 @@
+# Databricks App: the Oráculo Streamlit UI. Deployed per target; granted
+# CAN_QUERY on that env's serving endpoint so the App's service principal calls
+# it without a token. The config.env override points the App at the right
+# endpoint for the target (app.yaml's value is the dev default).
+
+resources:
+  apps:
+    oraculo:
+      name: oraculo-${bundle.target}
+      description: Text-to-SQL chatbot over the Espírito Santo education gold layer.
+      source_code_path: ../app
+      resources:
+        - name: agent-endpoint
+          description: The text-to-SQL agent served on Model Serving.
+          serving_endpoint:
+            name: text2sql-agent-${bundle.target}
+            permission: CAN_QUERY
+      config:
+        command:
+          - streamlit
+          - run
+          - streamlit_app.py
+        env:
+          - name: SERVING_ENDPOINT
+            value: text2sql-agent-${bundle.target}

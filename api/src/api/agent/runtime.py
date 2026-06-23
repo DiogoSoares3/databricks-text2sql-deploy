@@ -5,19 +5,18 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-import asyncpg
-
 from api.agent.deps import AgentDeps
 from api.agent.graph import CompiledAgent, build_graph
 from api.agent.llm import LLMClient
 from api.agent.schema_catalog import SchemaCatalog, build_schema_catalog
 from api.config import Settings
-from api.services.database import Database, build_pool
+from api.services.database import Database
+from api.services.databricks_sql import DatabricksSqlClient, build_client
 
 
 @dataclass
 class Runtime:
-    pool: asyncpg.Pool
+    client: DatabricksSqlClient
     schema_catalog: SchemaCatalog
     deps: AgentDeps
     agent: CompiledAgent
@@ -28,15 +27,20 @@ async def build_runtime(
     *,
     schema_catalog_provider: Callable[[], SchemaCatalog] | None = None,
 ) -> Runtime:
-    pool = await build_pool(settings.api_reader_dsn, settings.sql_statement_timeout_ms)
-    catalog = await build_schema_catalog(pool, settings.dbt_manifest_path)
+    client = build_client(
+        host=settings.databricks_host,
+        warehouse_id=settings.databricks_warehouse_id,
+        catalog=settings.databricks_catalog,
+        token=settings.databricks_token,
+    )
+    catalog = await build_schema_catalog(client, settings.dbt_manifest_path)
     llm = LLMClient(settings=settings)
     provider = schema_catalog_provider or (lambda: catalog)
     deps = AgentDeps(
         settings=settings,
-        db=Database(pool=pool, settings=settings),
+        db=Database(client=client, settings=settings),
         schema_catalog_provider=provider,
         llm=llm,
     )
     agent = build_graph(deps)
-    return Runtime(pool=pool, schema_catalog=catalog, deps=deps, agent=agent)
+    return Runtime(client=client, schema_catalog=catalog, deps=deps, agent=agent)

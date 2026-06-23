@@ -1,7 +1,8 @@
+import asyncio
 import logging
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 import mlflow
 import mlflow.pydantic_ai
@@ -11,9 +12,11 @@ from fastapi.responses import JSONResponse
 
 from api.agent.registry import register_judges, register_prompts
 from api.agent.runtime import build_runtime
+from api.agent.schema_catalog import build_schema_catalog
 from api.config import get_settings
 from api.models.error import ErrorResponse
 from api.routers import chat
+from api.services.databricks_sql import DatabricksSqlClient
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -27,6 +30,22 @@ async def _seed_registries() -> None:
         await run_in_threadpool(register_judges, settings)
     except Exception as exc:
         logger.warning("startup asset registration failed (non-fatal): %s", exc)
+
+
+async def _refresh_schema_catalog_periodically(
+    app: FastAPI, client: DatabricksSqlClient, interval_seconds: int
+) -> None:
+    """Rebuild the gold schema catalog on a TTL so new/changed dbt models are
+    picked up without a restart. Refresh failures keep the previous catalog —
+    a transient warehouse/manifest hiccup must not take the agent down."""
+    while True:
+        await asyncio.sleep(interval_seconds)
+        try:
+            app.state.schema_catalog = await build_schema_catalog(
+                client, settings.dbt_manifest_path
+            )
+        except Exception as exc:
+            logger.warning("schema catalog refresh failed, keeping previous catalog: %s", exc)
 
 
 @asynccontextmanager
@@ -51,7 +70,22 @@ async def lifespan(app: FastAPI):
     app.state.schema_catalog = runtime.schema_catalog
     app.state.agent = runtime.agent
 
+    refresh_task = (
+        asyncio.create_task(
+            _refresh_schema_catalog_periodically(
+                app, runtime.client, settings.schema_refresh_seconds
+            )
+        )
+        if settings.schema_refresh_seconds > 0
+        else None
+    )
+
     yield
+
+    if refresh_task is not None:
+        refresh_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await refresh_task
 
 
 app = FastAPI(title="Text-to-SQL Agent", version="0.1.0", lifespan=lifespan)

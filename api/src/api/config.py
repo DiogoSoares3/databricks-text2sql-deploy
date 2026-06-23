@@ -115,4 +115,6 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    # Required fields are sourced from the environment/.env at runtime by
+    # pydantic-settings — the static checker can't see that.
+    return Settings()  # ty: ignore[missing-argument]

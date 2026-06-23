@@ -1,7 +1,8 @@
 """Hybrid schema catalog: live Unity Catalog introspection + dbt manifest descriptions.
 
-Built once at startup and refreshed on a TTL. Provides ``as_prompt_context()``
-which renders the gold tables as a compact markdown block for the SQL-gen node.
+Built at startup and rebuilt on a TTL by ``main.lifespan`` (``Settings.schema_refresh_seconds``).
+Provides ``as_prompt_context()`` which renders the gold tables as a compact
+markdown block for the SQL-gen node.
 """
 
 from __future__ import annotations
